@@ -1,35 +1,12 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8">
+<html lang="en" data-p=""><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Regency</title>
 <meta name="theme-color" content="#ffffff">
-<meta property="og:title" content="Regency">
-<meta property="og:description" content="Open the Regency app">
-<meta property="og:image" content="https://regencyfirm.github.io/app/logo.png">
+<meta property="og:title" content="Regency"><meta property="og:description" content="Open the Regency app"><meta property="og:image" content="https://regencyfirm.github.io/app/logo.png">
 <link rel="icon" href="/app/logo.png"><link rel="apple-touch-icon" href="/app/logo.png">
-<style>
-html,body{margin:0;height:100%;background:#fff}
-iframe{position:fixed;inset:0;width:100%;height:100%;border:0}
-#w{position:fixed;inset:0;z-index:2;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;font-family:Montserrat,Arial,sans-serif;color:#393185;background:#fff;text-align:center;padding:24px}
-#w img{width:120px}#w p{margin:0;font-size:15px}
-#w a{display:none;background:#393185;color:#fff;text-decoration:none;font-weight:600;padding:14px 22px;border-radius:12px;font-size:16px}
-#w small{display:none;color:#666;max-width:320px}
-</style></head><body>
-<!-- Holds the Regency app inside this page, opened without the phone's Google sign-ins (credentialless) (owner 23 Dec): Google's account switching (several Google accounts on one phone,
-     'Sorry, unable to open the file at present') never comes into play. The app tells this page it opened (rg-ready). -->
-<div id="w"><img src="/app/logo.png" alt=""><p>Opening Regency…</p><a id="go">Open directly</a><small id="tip">If it still doesn't open: Chrome ⋮ › New Incognito tab, and open this link there.</small></div>
-<script>
-var APP = "https://script.google.com/macros/s/AKfycbwoCvLVjMpwo2BGd6uI_JyBPwTSpCSXsK3ePJZ4EWqN51uE-QhdabSFTRNRWLPjGd0Jbw/exec";
-var q = location.search.replace(/^\?/, ""), src = APP + "?" + (q ? "&" + q : "");
-src = src.replace("?&", "?").replace(/\?$/, "");
-document.getElementById("go").href = src;
-var f = document.createElement("iframe"); f.setAttribute("credentialless", ""); f.src = src; f.title = "Regency";
-f.allow = "camera; microphone; clipboard-read; clipboard-write; geolocation; fullscreen; web-share";
-document.body.appendChild(f);
-var ok = false;
-function shown() { if (ok) return; ok = true; document.getElementById("w").style.display = "none"; }
-addEventListener("message", function (e) { if (e.data === "rg-ready") shown(); });
-f.addEventListener("load", function () { setTimeout(shown, 300); });   // the page is in: show it whatever it says
-setTimeout(function () { if (ok) return; document.getElementById("go").style.display = "inline-block"; document.getElementById("tip").style.display = "block"; }, 10000);
-</script>
+<style>html,body{margin:0;height:100%;background:#fff}#w{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;font-family:Montserrat,Arial,sans-serif;color:#393185;text-align:center;padding:24px}#w img{width:120px}#w p{margin:0;font-size:15px}#w a{display:none;background:#393185;color:#fff;text-decoration:none;font-weight:600;padding:14px 22px;border-radius:12px;font-size:16px}</style>
+</head><body>
+<div id="w"><img src="/app/logo.png" alt=""><p>Opening Regency…</p><a href="javascript:location.reload()">Try again</a></div>
+<script src="/app/shell.js?v=1"></script>
 </body></html>
