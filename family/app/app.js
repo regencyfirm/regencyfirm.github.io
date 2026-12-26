@@ -1,0 +1,318 @@
+/* Regency Family (owner 26 Dec: 'Yes, but papers open from Drive'): the family's phone app.
+   Kept on the phone (IndexedDB) and drawn from there first: the shelf list (names, kinds, folders, dates), pins and renewal dates.
+   NEVER kept on the phone: the papers themselves or any preview of them. A tap opens the file from Drive with the person's own Google
+   account, so a lost phone carries no IDs. The phone's copy is wiped on sign-out and after 5 days without use.
+   Server: Fmp.js in the Regency app (api_fmp* through the main app's doPost, plain-text POSTs). */
+'use strict';
+const VER = '2026-12-27a';
+const Q = new URLSearchParams(location.search);
+const API = Q.get('api') || 'https://script.google.com/macros/s/AKfycbwoCvLVjMpwo2BGd6uI_JyBPwTSpCSXsK3ePJZ4EWqN51uE-QhdabSFTRNRWLPjGd0Jbw/exec';
+const IDLE = 5 * 864e5;                  // 5 days without use = the phone forgets everything
+const REF = Q.has('test') ? 3000 : 600000;   // list refresh every 10 min while open
+const FULL = 'https://regencyfirm.github.io/family/';
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const MON = 'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ');
+const dmy = s => { const m = /^(\d{4})-(\d\d)(?:-(\d\d))?/.exec(String(s || '')); return m ? (m[3] ? Number(m[3]) + ' ' : '') + MON[m[2] - 1] + ' ' + m[1] : String(s || ''); };
+const iso = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+const today = () => iso(new Date());
+const dayDiff = (a, b) => Math.round((new Date(a + 'T00:00:00') - new Date(b + 'T00:00:00')) / 864e5);
+const base = n => String(n || '').replace(/\.[a-z0-9]{2,5}$/i, '');
+const shelfName = n => String(n || '').replace(/^\d+\)\s*/, '');
+
+/* ---------------------------------------------------------------- the phone's own store (names and dates only) */
+const DB = (() => {
+  let p; const open = () => p || (p = new Promise((ok, no) => { const r = indexedDB.open('regency-family', 1);
+    r.onupgradeneeded = () => { if (!r.result.objectStoreNames.contains('kv')) r.result.createObjectStore('kv'); };
+    r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); }));
+  const tx = (mode, f) => open().then(d => new Promise((ok, no) => { const t = d.transaction('kv', mode), r = f(t.objectStore('kv')); t.oncomplete = () => ok(r && r.result); t.onerror = () => no(t.error); }));
+  return { get: k => tx('readonly', o => o.get(k)), put: (k, v) => tx('readwrite', o => o.put(v, k)), clear: () => tx('readwrite', o => o.clear()) };
+})();
+const S = { sess: null, D: null, tab: 'home', shelf: null, q: '', rec: [], net: true, busy: false };
+const keep = (k, v) => DB.put(k, v).catch(() => {});
+
+/* ---------------------------------------------------------------- server calls (plain text POST: no preflight) */
+async function post(fn, args, ms) {
+  const c = new AbortController(), t = setTimeout(() => c.abort(), ms || 45000);
+  try {
+    const r = await fetch(API, { method: 'POST', credentials: 'omit', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ fn: fn, args: args }), signal: c.signal });
+    const j = await r.json(); setNet(true);
+    if (j.err) { const e = new Error(j.err); e.srv = 1; throw e; }
+    return j.ok;
+  } catch (e) { if (!e.srv) setNet(false); throw e; } finally { clearTimeout(t); }
+}
+async function call(fn, ...a) {
+  try { return await post(fn, [S.sess.token, ...a]); } catch (e) {
+    if (!(e.srv && /sign in|session has ended/i.test(e.message) && S.sess.dev)) throw e;
+    const r = await post('api_fmpResume', [S.sess.dev]);
+    if (!r || r.error) { await wipe('Please sign in again.'); throw new Error('Please sign in again.'); }
+    S.sess.token = r.token; S.sess.user = r.user; await keep('sess', S.sess);
+    return post(fn, [S.sess.token, ...a]);
+  }
+}
+function setNet(on) { if (S.net !== on) { S.net = on; asOf(); } }
+
+/* ---------------------------------------------------------------- look (white, navy for taps, red only for attention) */
+document.head.insertAdjacentHTML('beforeend', '<style>' + [
+  '#app{padding-bottom:calc(72px + env(safe-area-inset-bottom))}',
+  '.nav{position:fixed;left:0;right:0;bottom:0;z-index:30;background:#fff;border-top:1px solid var(--line);display:flex;justify-content:center;padding:4px 4px calc(4px + env(safe-area-inset-bottom))}',
+  '.nav button{flex:1;max-width:130px;display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 2px;font-size:11px;font-weight:600;color:var(--mut);border-radius:10px;position:relative}',
+  '.nav button svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.8}.nav button[aria-current=page]{color:var(--navy)}.nav button[aria-current=page] svg{stroke-width:2.3}',
+  '.nav .dot{position:absolute;top:2px;left:calc(50% + 8px);background:var(--deep);color:#fff;border-radius:999px;font-size:10px;padding:0 5px;line-height:16px}',
+  '.in{width:100%;border:1.5px solid var(--grey);border-radius:12px;padding:12px 14px;font-size:16px}.in:focus{outline:none;border-color:var(--navy)}',
+  '.row{display:flex;gap:10px;align-items:center;width:100%;text-align:left;border-bottom:1px solid var(--line);padding:11px 2px;min-height:56px}.row .m{flex:1;min-width:0}',
+  '.row .m b{display:block;font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.row .m>span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+  '.row .r{text-align:right;flex:none;font-size:13px}.row .r b{display:block;font-size:17px;color:var(--navy)}',
+  '.dr{display:flex;align-items:center;border-bottom:1px solid var(--line)}.dr a{flex:1;min-width:0;display:flex;gap:10px;align-items:center;padding:11px 2px;min-height:58px}.dr a .m{flex:1;min-width:0}',
+  '.dr a .m b{display:block;font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.dr a .m>span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+  '.star{flex:none;width:44px;height:44px;font-size:22px;color:var(--grey)}.star[aria-pressed=true]{color:var(--navy)}',
+  '.k{flex:none;width:44px;height:44px;border-radius:10px;background:var(--band);color:var(--navy);display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;letter-spacing:.02em}',
+  '.k.pdf{background:#ecebf8}.k.photo{background:#e8f1fb;color:#1d4f91}.k.scan{background:#eef6f1;color:var(--grn)}',
+  '.tag{display:inline-block;border-radius:6px;padding:1px 6px;font-size:11px;font-weight:700;white-space:nowrap}.tag.red{background:#fdecec;color:var(--deep)}.tag.amb{background:var(--ambg);color:var(--amb)}.tag.grn{background:var(--grng);color:var(--grn)}.tag.nv{background:#ecebf8;color:var(--navy)}',
+  '.asof{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:12px;color:var(--mut);margin:-2px 0 10px}',
+  '.sec{display:flex;justify-content:space-between;align-items:baseline;margin:18px 0 2px}.sec h3 small{font-family:Montserrat,sans-serif;font-size:12px;color:var(--mut);font-weight:600;margin-left:6px}',
+  '.att{border:1.5px solid #f3c7c7;background:#fff8f8;border-radius:14px;padding:4px 12px;margin-bottom:6px}.att .row:last-child,.att .dr:last-child{border-bottom:0}',
+  '.path{font-size:12px;font-weight:700;color:var(--mut);text-transform:none;margin:14px 0 0;padding:6px 0 2px;border-bottom:1px solid var(--line)}',
+  '.modal{position:fixed;inset:0;z-index:50;background:rgba(18,18,18,.45);display:flex;align-items:flex-end;justify-content:center}.modal .box{background:#fff;width:100%;max-width:560px;max-height:92vh;overflow:auto;border-radius:18px 18px 0 0;padding:16px 14px calc(16px + env(safe-area-inset-bottom))}',
+  '.acts{display:flex;gap:8px;margin:14px 0 4px}.acts .btn{flex:1;padding:13px 8px;font-size:15px}',
+  '.toast{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);background:var(--ink);color:#fff;border-radius:12px;padding:10px 14px;z-index:70;font-size:14px;max-width:92vw}',
+  '.off{border-radius:999px;padding:5px 10px;font-size:12px;font-weight:600;background:var(--ambg);color:var(--amb)}',
+  '.empty{padding:18px 4px;color:var(--mut);font-size:14px}',
+  '@media (min-width:700px){#app{max-width:720px}}'
+].join('') + '</style>');
+
+const IC = {
+  home: '<path d="M4 11l8-7 8 7v9H4z"/><path d="M10 20v-5h4v5"/>',
+  papers: '<path d="M4 6h6l2 2h8v11H4z"/>',
+  dates: '<path d="M4 6h16v14H4zM4 10h16M8 3v4M16 3v4"/><path d="M9 15l2 2 4-4"/>'
+};
+const NAMES = { home: 'Home', papers: 'Papers', dates: 'Renewals' };
+const app = () => $('app');
+function topBar(title, sub, left) {
+  return '<div class="top">' + (left || '<img class="logo" src="icons/icon-192.png" alt="">') + '<div class="t"><b>' + esc(title) + '</b>' + (sub ? '<small>' + esc(sub) + '</small>' : '') + '</div>' +
+    (S.net ? '' : '<span class="off">Offline</span>') + '<button type="button" class="lnk" id="tmore" aria-label="More">⋯</button></div>';
+}
+function nav() {
+  const n = attention().length;
+  return '<nav class="nav">' + ['home', 'papers', 'dates'].map(k => '<button type="button" data-tab="' + k + '"' + (S.tab === k ? ' aria-current="page"' : '') + '><svg viewBox="0 0 24 24" aria-hidden="true">' + IC[k] + '</svg>' + NAMES[k] +
+    (k === 'dates' && n ? '<span class="dot">' + n + '</span>' : '') + '</button>').join('') + '</nav>';
+}
+let toastT;
+function toast(msg) { const old = document.querySelector('.toast'); if (old) old.remove(); clearTimeout(toastT);
+  const d = document.createElement('div'); d.className = 'toast'; d.setAttribute('role', 'status'); d.textContent = msg; document.body.appendChild(d); toastT = setTimeout(() => d.remove(), 2800); }
+function modal(html, wire) {
+  const m = document.createElement('div'); m.className = 'modal'; m.innerHTML = '<div class="box" role="dialog" aria-modal="true">' + html + '</div>';
+  const close = () => m.remove(); m.addEventListener('click', e => { if (e.target === m) close(); });
+  document.body.appendChild(m); wire(m, close); return m;
+}
+
+/* ---------------------------------------------------------------- data helpers */
+const D = () => S.D || { shelves: [], docs: [], pins: [], exp: {}, ren: [] };
+const docById = id => D().docs.find(d => d[0] === id);
+const shelfOf = i => D().shelves.find(s => s[0] === i);
+const soonDays = () => { const x = D(); return x.soon && x.today ? Math.max(1, dayDiff(x.soon, x.today)) : 30; };
+function dueTag(d) {
+  if (!d) return ''; const n = dayDiff(d, today());
+  if (n < 0) return '<span class="tag red">Overdue · ' + esc(dmy(d)) + '</span>';
+  if (n <= soonDays()) return '<span class="tag amb">' + (n === 0 ? 'Due today' : 'Due in ' + n + ' day' + (n === 1 ? '' : 's')) + '</span>';
+  return '<span class="tag grn">' + esc(dmy(d)) + '</span>';
+}
+function attention() {   // renewals and paper expiries overdue or due soon, soonest first
+  const lim = iso(new Date(Date.now() + soonDays() * 864e5)), out = [];
+  D().ren.forEach(r => { if (r.d && r.d <= lim) out.push({ d: r.d, ren: r }); });
+  const E = D().exp || {}; Object.keys(E).forEach(id => { const e = E[id], doc = docById(id); if (doc && e.d && e.d <= lim) out.push({ d: e.d, doc: doc, e: e }); });
+  return out.sort((a, b) => a.d < b.d ? -1 : a.d > b.d ? 1 : 0);
+}
+const ID_RX = /passport|aadha?r|\bpan\b|pan card|voter|driving|licen[cs]e|\bid\b|identity|birth cert/i;   // same as the Family tab's FP2 check
+const isIdDoc = d => ID_RX.test(d[1] + ' ' + d[4] + ' ' + ((shelfOf(d[3]) || [])[1] || ''));
+const link = d => d[2] === 'Scan' ? 'https://drive.google.com/drive/folders/' + encodeURIComponent(d[0]) : 'https://drive.google.com/file/d/' + encodeURIComponent(d[0]) + '/view';
+const kindCls = k => /^PDF$/.test(k) ? 'pdf' : /^Photo$/.test(k) ? 'photo' : /^Scan$/.test(k) ? 'scan' : '';
+function docRow(d, opt) {
+  opt = opt || {}; const e = (D().exp || {})[d[0]], sh = shelfOf(d[3]), pinned = D().pins.indexOf(d[0]) >= 0;
+  const sub = [opt.noShelf ? '' : shelfName(sh && sh[1]), opt.noPath ? '' : d[4], d[2] === 'Scan' ? 'scan' : '', d[5] ? dmy(d[5]) : ''].filter(Boolean).join(' · ');
+  return '<div class="dr"><a href="' + link(d) + '" target="_blank" rel="noopener noreferrer" data-open="' + esc(d[0]) + '">' +
+    '<span class="k ' + kindCls(d[2]) + '">' + esc(String(d[2] || 'FILE').slice(0, 5)) + '</span><span class="m"><b>' + esc(base(d[1])) + '</b><span class="xs mut">' + esc(sub) + '</span>' +
+    (e && e.d ? '<span style="margin-top:3px">' + dueTag(e.d) + '</span>' : '') + '</span></a>' +
+    (S.sess.user.mgr ? '' : '<button type="button" class="star" data-pin="' + esc(d[0]) + '" aria-pressed="' + pinned + '" aria-label="' + (pinned ? 'Unpin' : 'Pin to Home') + '">' + (pinned ? '★' : '☆') + '</button>') + '</div>';
+}
+
+/* ---------------------------------------------------------------- start: draw from the phone's copy first, then ask the server */
+(async function start() {
+  try {
+    const [sess, last] = await Promise.all([DB.get('sess'), DB.get('last')]);
+    if (sess && last && Date.now() - last > IDLE) { await wipe('Not used for 5 days: this phone forgot the list. Please sign in again.'); return boot(); }
+    if (sess) { const [d, rec] = await Promise.all([DB.get('D'), DB.get('rec')]); S.sess = sess; S.D = d || null; S.rec = rec || []; }
+  } catch (e) { /* private mode: works for this visit only */ }
+  if (!S.sess) signIn(); else { touch(); draw(); refresh(); }
+  boot();
+})();
+function boot() {
+  if (boot.done) return; boot.done = 1;
+  setInterval(() => refresh(), REF);
+  window.addEventListener('online', () => { setNet(true); refresh(); });
+  document.addEventListener('visibilitychange', async () => {
+    if (document.hidden || !S.sess) return;
+    const last = await DB.get('last').catch(() => 0); if (last && Date.now() - last > IDLE) return wipe('Not used for 5 days: this phone forgot the list. Please sign in again.');
+    touch(); if (!S.D || Date.now() - (S.D.got || 0) > 120000) refresh();
+  });
+  if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+function touch() { keep('last', Date.now()); }
+async function wipe(msg) {   // sign-out, a refused key or 5 idle days: nothing of the family's stays on this phone
+  S.sess = null; S.D = null; S.rec = []; S.q = ''; S.shelf = null;
+  try { await DB.clear(); } catch (e) { /* nothing kept */ }
+  try { sessionStorage.removeItem('rg_b5ok'); } catch (e) { /* none */ }
+  signIn(msg || '');
+}
+async function refresh(force) {
+  if (!S.sess || S.busy || (document.hidden && !force)) return; S.busy = true; asOf();
+  try {
+    const d = await call('api_fmpLoad', !!force); d.got = Date.now(); S.D = d; S.sess.user = d.user; keep('sess', S.sess); keep('D', d);
+    if (!document.querySelector('.modal') && !(document.activeElement && document.activeElement.id === 'fq')) draw();
+  } catch (e) { if (e.srv) toast(e.message); else if (force) toast('No internet: showing the list kept on this phone'); } finally { S.busy = false; asOf(); }
+}
+function asOf() {
+  const el = $('asof'); if (!el) return; const d = S.D;
+  el.innerHTML = '<span>' + (d ? 'List as of ' + esc(d.at || '') : 'No list on this phone yet') + '</span><button type="button" class="lnk xs" id="aref">' + (S.busy ? 'Refreshing…' : S.net ? 'Refresh' : 'Offline') + '</button>';
+  $('aref').onclick = () => refresh(true);
+}
+
+/* ---------------------------------------------------------------- screens */
+function go(tab) { S.tab = tab; S.shelf = null; window.scrollTo(0, 0); draw(); }
+function draw() {
+  if (!S.sess) return;
+  if (S.tab === 'papers' && S.shelf != null) return shelf(S.shelf);
+  ({ home: home, papers: papers, dates: dates })[S.tab]();
+}
+function page(title, sub, body, left) {
+  app().innerHTML = topBar(title, sub, left) + '<div class="wrap"><div class="asof" id="asof"></div>' + body + '</div>' + nav();
+  document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => go(b.dataset.tab));
+  $('tmore').onclick = moreMenu; asOf(); wire();
+}
+function loading() { return S.D ? '' : '<div class="skel b"></div><div class="skel" style="width:70%"></div><div class="skel b"></div><p class="mut sm">' + (S.net ? 'Bringing the list onto this phone…' : 'No internet. The list comes the first time the phone is online.') + '</p>'; }
+function noOpenNote() { return D().noOpen ? '<p class="sm mut" style="margin:0 0 10px">You keep the dates here; opening papers is for the family only.</p>' : ''; }
+
+function home() {
+  const u = S.sess.user, A = attention().slice(0, 6), P = D().pins.map(docById).filter(Boolean), R = S.rec.map(docById).filter(Boolean).filter(d => D().pins.indexOf(d[0]) < 0).slice(0, 5);
+  let b = loading() + noOpenNote();
+  if (S.D) {
+    if (A.length) b += '<div class="sec"><h3>Needs attention<small>' + attention().length + '</small></h3><button type="button" class="lnk sm" data-tab2="dates">All dates ›</button></div><div class="att">' + A.map(attRow).join('') + '</div>';
+    b += '<div class="sec"><h3>Pinned<small>' + P.length + '</small></h3></div>' + (P.length ? P.map(d => docRow(d)).join('') : '<p class="empty">' + (u.mgr ? 'Pins are for the family.' : 'Tap ☆ beside any paper to keep it here.') + '</p>');
+    if (R.length) b += '<div class="sec"><h3>Opened lately</h3></div>' + R.map(d => docRow(d)).join('');
+    b += '<div class="sec"><h3>Shelves<small>' + D().docs.length + ' papers</small></h3></div>' + shelfRows();
+  }
+  page('Family papers', 'Hello ' + (u.name || ''), b);
+}
+function attRow(x) {
+  if (x.doc) return docRow(x.doc, { noPath: true }).replace('<span class="m"><b>', '<span class="m"><b>' + esc(x.e.item ? x.e.item + ' · ' : ''));
+  const r = x.ren; return '<button type="button" class="row" data-tab2="dates"><span class="k">DATE</span><div class="m"><b>' + esc(r.item) + '</b><span class="xs mut">' + esc([r.type, r.who, r.rep ? 'repeats ' + r.rep : ''].filter(Boolean).join(' · ')) + '</span><span style="margin-top:3px">' + dueTag(r.d) + '</span></div></button>';
+}
+function shelfRows() {
+  const L = D().shelves.filter(s => s[2] > 0);
+  return L.length ? L.map(s => '<button type="button" class="row" data-shelf="' + s[0] + '"><div class="m"><b>' + esc(shelfName(s[1])) + '</b></div><div class="r"><b>' + s[2] + '</b><span class="xs mut">papers</span></div></button>').join('') : '<p class="empty">No papers yet.</p>';
+}
+function papers() {
+  const q = S.q.trim().toLowerCase();
+  let b = loading() + noOpenNote() + '<input class="in" id="fq" type="search" placeholder="Find a paper: name, person, folder" autocomplete="off" value="' + esc(S.q) + '" style="margin-bottom:6px"><div id="fres">' + results(q) + '</div>';
+  page('Papers', S.D ? D().shelves.length + ' shelves · ' + D().docs.length + ' papers' : '', b);
+  const i = $('fq'); i.oninput = () => { S.q = i.value; $('fres').innerHTML = results(i.value.trim().toLowerCase()); wire($('fres')); };
+}
+function results(q) {
+  if (!q) return shelfRows();
+  const words = q.split(/\s+/), hits = D().docs.filter(d => { const t = (d[1] + ' ' + d[4] + ' ' + ((shelfOf(d[3]) || [])[1] || '')).toLowerCase(); return words.every(w => t.indexOf(w) >= 0); });
+  return '<p class="xs mut" style="margin:6px 0 0">' + hits.length + ' found</p>' + (hits.length ? hits.slice(0, 80).map(d => docRow(d)).join('') + (hits.length > 80 ? '<p class="empty">Type more to narrow it down.</p>' : '') : '<p class="empty">Nothing by that name.</p>');
+}
+function shelf(i) {
+  const s = shelfOf(i); if (!s) { S.shelf = null; return papers(); }
+  const docs = D().docs.filter(d => d[3] === i).sort((a, b) => a[4].localeCompare(b[4]) || base(a[1]).localeCompare(base(b[1])));
+  let b = noOpenNote(), path = null;
+  docs.forEach(d => { if (d[4] !== path) { path = d[4]; if (path) b += '<div class="path">' + esc(path) + '</div>'; } b += docRow(d, { noShelf: true, noPath: true }); });
+  page(shelfName(s[1]), docs.length + ' papers', b || '<p class="empty">This shelf is empty.</p>', '<button type="button" class="lnk" id="tback" aria-label="Back">‹</button>');
+  $('tback').onclick = () => { S.shelf = null; draw(); };
+}
+function dates() {
+  const R = D().ren.slice().sort((a, b) => a.d < b.d ? -1 : 1), E = D().exp || {};
+  const P = Object.keys(E).map(id => ({ e: E[id], doc: docById(id) })).filter(x => x.doc && x.e.d).sort((a, b) => a.e.d < b.e.d ? -1 : 1);
+  let b = loading() + '<div class="sec"><h3>Household renewals<small>' + R.length + '</small></h3></div>' +
+    (R.length ? R.map(r => '<div class="row"><span class="k">DATE</span><div class="m"><b>' + esc(r.item) + '</b><span class="xs mut">' + esc([r.type, r.who, r.rep ? 'repeats ' + r.rep : ''].filter(Boolean).join(' · ')) + '</span></div><div class="r">' + dueTag(r.d) + '</div></div>').join('') : '<p class="empty">No renewal dates yet.</p>') +
+    '<div class="sec"><h3>Papers with an expiry date<small>' + P.length + '</small></h3></div>' +
+    (P.length ? P.map(x => docRow(x.doc, { noPath: true }).replace('<span class="m"><b>', '<span class="m"><b>' + esc(x.e.item ? x.e.item + ' · ' : ''))).join('') : '<p class="empty">No paper has an expiry date yet.</p>') +
+    '<p class="xs mut" style="margin-top:14px">Dates are changed in the Regency app (Expiry reminders), by the owner or Mahesh.</p>';
+  page('Renewals', 'Dates only: no numbers kept', b);
+}
+function wire(root) {
+  root = root || document;
+  root.querySelectorAll('[data-shelf]').forEach(b => b.onclick = () => { S.tab = 'papers'; S.shelf = Number(b.dataset.shelf); window.scrollTo(0, 0); draw(); });
+  root.querySelectorAll('[data-tab2]').forEach(b => b.onclick = () => go(b.dataset.tab2));
+  root.querySelectorAll('[data-open]').forEach(a => a.onclick = e => openDoc(e, a));
+  root.querySelectorAll('[data-pin]').forEach(b => b.onclick = () => pin(b));
+}
+
+/* ---------------------------------------------------------------- open a paper: always from Drive, never a copy on the phone */
+function openDoc(e, a) {
+  touch(); const d = docById(a.dataset.open); if (!d) return;
+  if (D().noOpen) { e.preventDefault(); return toast('Opening papers is for the family only'); }
+  S.rec = [d[0]].concat(S.rec.filter(x => x !== d[0])).slice(0, 6); keep('rec', S.rec);
+  if (!isIdDoc(d) || lockFresh()) return;   // the link opens Drive at once
+  e.preventDefault();
+  lock().then(ok => { if (!ok) return;
+    modal('<h2>' + esc(base(d[1])) + '</h2><p class="mut sm">Checked. It opens from Drive with your own Google account.</p><div class="acts"><button type="button" class="btn ghost" data-n>Close</button><a class="btn" data-y target="_blank" rel="noopener noreferrer" href="' + link(d) + '">Open from Drive</a></div>',
+      (m, close) => { m.querySelector('[data-n]').onclick = close; m.querySelector('[data-y]').onclick = () => setTimeout(close, 50); }); });
+}
+const lockFresh = () => { try { return +(sessionStorage.getItem('rg_b5ok') || 0) > Date.now(); } catch (e) { return false; } };
+async function lock() {   // ID papers: the phone's own fingerprint / face check first (as on the Family tab); phones without one open as before
+  if (!window.PublicKeyCredential || !navigator.credentials) return true;
+  try { if (!(await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable())) return true; } catch (e) { return true; }
+  const rnd = n => crypto.getRandomValues(new Uint8Array(n)), b64 = a => btoa(String.fromCharCode(...new Uint8Array(a))), unb = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+  let id = ''; try { id = localStorage.getItem('rg_fmpcred') || ''; } catch (e) { /* none */ }
+  try {
+    if (!id) { const c = await navigator.credentials.create({ publicKey: { challenge: rnd(32), rp: { name: 'Regency Family' }, user: { id: rnd(16), name: S.sess.user.id || 'family', displayName: S.sess.user.name || 'Family' },
+        pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }], authenticatorSelection: { authenticatorAttachment: 'platform', userVerification: 'required' }, timeout: 60000 } });
+      localStorage.setItem('rg_fmpcred', b64(c.rawId)); }
+    else await navigator.credentials.get({ publicKey: { challenge: rnd(32), allowCredentials: [{ type: 'public-key', id: unb(id) }], userVerification: 'required', timeout: 60000 } });
+    sessionStorage.setItem('rg_b5ok', String(Date.now() + 5 * 60000)); return true;
+  } catch (e) { toast("ID papers open after the phone's fingerprint / face check"); return false; }
+}
+async function pin(b) {
+  const id = b.dataset.pin, on = b.getAttribute('aria-pressed') !== 'true';
+  if (!S.net) return toast('Pins change when the phone is online');
+  b.disabled = true;
+  try { const r = await call('api_famPin', id, on); if (!r || r.error) throw new Error((r && r.error) || 'Could not pin'); S.D.pins = r.pins; keep('D', S.D); toast(on ? 'Pinned to Home' : 'Unpinned'); draw(); }
+  catch (e) { toast(e.message); b.disabled = false; }
+}
+
+/* ---------------------------------------------------------------- sign in / out */
+function signIn(msg) {
+  S.tab = 'home';
+  app().innerHTML = '<div class="top"><img class="logo" src="icons/icon-192.png" alt=""><div class="t"><b>Regency Family</b><small>The family\'s papers and dates</small></div></div>' +
+    '<div class="wrap"><h1 style="margin:12px 0 4px">Sign in</h1><p class="mut sm">Same login ID and PIN as the Regency app. This phone keeps only the list of papers and the dates; the papers open from Drive.</p>' +
+    '<label class="sm mut" for="sid">Login ID</label><input class="in" id="sid" autocomplete="username" autocapitalize="none" style="margin:4px 0 12px">' +
+    '<label class="sm mut" for="spin">PIN</label><input class="in" id="spin" type="password" inputmode="numeric" autocomplete="current-password" style="margin:4px 0 16px">' +
+    '<p class="warn sm" id="serr">' + esc(msg || '') + '</p><button type="button" class="btn" id="sgo">Sign in</button></div>';
+  const run = async () => {
+    const b = $('sgo'); b.disabled = true; b.textContent = 'Signing in…'; $('serr').textContent = '';
+    try {
+      const r = await post('api_fmpSignIn', [$('sid').value.trim(), $('spin').value.trim()]);
+      if (!r || r.error) throw new Error((r && r.error) || 'Sign-in failed.');
+      S.sess = { token: r.token, dev: r.dev, user: r.user }; await keep('sess', S.sess); touch();
+      go('home'); refresh(true);
+    } catch (e) { $('serr').textContent = e.srv || S.net ? e.message : 'No internet. Signing in needs the internet once.'; b.disabled = false; b.textContent = 'Sign in'; }
+  };
+  $('sgo').onclick = run; $('spin').onkeydown = e => { if (e.key === 'Enter') run(); };
+}
+async function signOut() {
+  const s = S.sess; if (s) post('api_fmpSignOut', [s.token, s.dev]).catch(() => {});
+  await wipe('Signed out. Nothing of the family\'s is left on this phone.');
+}
+function moreMenu() {
+  const u = S.sess.user;
+  modal('<h2>' + esc(u.name) + '</h2><p class="mut sm">' + esc(u.role) + ' · app ' + VER + '</p>' +
+    '<button type="button" class="row" data-r><div class="m"><b>Refresh the list</b><span class="xs mut">Reads the BOSS Personal folders again</span></div></button>' +
+    '<a class="row" href="' + FULL + '" target="_blank" rel="noopener"><div class="m"><b>Open the full family page</b><span class="xs mut">Add a paper, To sort, If something happens</span></div></a>' +
+    '<p class="xs mut" style="margin:12px 0 0">This phone keeps only names and dates. It forgets everything on Sign out, or after 5 days without use.</p>' +
+    '<div class="acts"><button type="button" class="btn ghost" data-o>Sign out</button><button type="button" class="btn" data-c>Close</button></div>',
+  (m, close) => {
+    m.querySelector('[data-c]').onclick = close; m.querySelector('[data-o]').onclick = () => { close(); signOut(); };
+    m.querySelector('[data-r]').onclick = () => { close(); refresh(true); };
+  });
+}
