@@ -1,0 +1,488 @@
+/* Regency Sales (owner 26-27 Dec: 'as fast as possible', one app, the sign-in decides what shows): the salesman's phone app.
+   Everything it shows is kept in the phone's own store (IndexedDB) and drawn from there first; the server (Sap.js in the Regency app)
+   is asked in the background. Orders, visits and payment notes go into an outbox and are sent when the signal is back. */
+'use strict';
+const VER = '2026-12-27a';
+const Q = new URLSearchParams(location.search);
+const API = Q.get('api') || 'https://script.google.com/macros/s/AKfycbwoCvLVjMpwo2BGd6uI_JyBPwTSpCSXsK3ePJZ4EWqN51uE-QhdabSFTRNRWLPjGd0Jbw/exec';
+const TEST = Q.has('test');
+const T = TEST ? { out: 900, ref: 3000 } : { out: 8000, ref: 600000 };   // outbox try; data refresh every 10 min while open
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const fmt = n => Math.round(Number(n) || 0).toLocaleString('en-IN');
+const rs = n => '₹' + fmt(n);
+const sum = a => (a || []).reduce((x, y) => x + (Number(y) || 0), 0);
+const z12 = () => [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+const MON = 'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ');
+const dm = s => { const m = /^(\d{4})-(\d\d)-(\d\d)/.exec(String(s || '')); return m ? Number(m[3]) + ' ' + MON[m[2] - 1] : String(s || ''); };
+const todayIso = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+const daysAgo = s => s ? Math.round((new Date(todayIso() + 'T00:00:00') - new Date(String(s).slice(0, 10) + 'T00:00:00')) / 864e5) : null;
+const pid = k => k + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+const buzz = p => { try { if (navigator.vibrate) navigator.vibrate(p); } catch (e) { /* no buzz */ } };
+
+/* ---------------------------------------------------------------- the phone's own store */
+const DB = (() => {
+  let p; const open = () => p || (p = new Promise((ok, no) => { const r = indexedDB.open('regency-sales', 1);
+    r.onupgradeneeded = () => ['kv', 'outbox', 'thumbs'].forEach(n => { if (!r.result.objectStoreNames.contains(n)) r.result.createObjectStore(n); });
+    r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); }));
+  const tx = (st, mode, f) => open().then(d => new Promise((ok, no) => { const t = d.transaction(st, mode), r = f(t.objectStore(st)); t.oncomplete = () => ok(r && r.result); t.onerror = () => no(t.error); }));
+  return { get: (s, k) => tx(s, 'readonly', o => o.get(k)), put: (s, k, v) => tx(s, 'readwrite', o => o.put(v, k)), del: (s, k) => tx(s, 'readwrite', o => o.delete(k)),
+    all: s => tx(s, 'readonly', o => o.getAll()), keys: s => tx(s, 'readonly', o => o.getAllKeys()), clear: s => tx(s, 'readwrite', o => o.clear()) };
+})();
+const S = { sess: null, D: null, K: null, ob: [], hist: [], ord: null, tab: '', net: true, zone: 0, th: {}, busy: false, pf: 'all', sf: '', back: null };
+const keep = (k, v) => DB.put('kv', k, v).catch(() => {});
+const keepOrd = () => { if (S.ord) keep('ord', JSON.parse(JSON.stringify(S.ord))); else DB.del('kv', 'ord').catch(() => {}); };
+
+/* ---------------------------------------------------------------- server calls (plain text POST: no preflight) */
+async function post(fn, args, ms) {
+  const c = new AbortController(), t = setTimeout(() => c.abort(), ms || 45000);
+  try {
+    const r = await fetch(API, { method: 'POST', credentials: 'omit', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ fn: fn, args: args }), signal: c.signal });
+    const j = await r.json(); setNet(true);
+    if (j.err) { const e = new Error(j.err); e.srv = 1; throw e; }
+    return j.ok;
+  } catch (e) { if (!e.srv) setNet(false); throw e; } finally { clearTimeout(t); }
+}
+async function call(fn, ...a) {
+  try { return await post(fn, [S.sess.token, ...a]); } catch (e) {
+    if (!(e.srv && /sign in|session has ended/i.test(e.message) && S.sess.dev)) throw e;
+    const r = await post('api_sapResume', [S.sess.dev]);
+    if (!r || r.error) { signOut(true); throw new Error('Please sign in again.'); }
+    S.sess.token = r.token; S.sess.user = r.user; await keep('sess', S.sess);
+    return post(fn, [S.sess.token, ...a]);
+  }
+}
+function setNet(on) { if (S.net !== on) { S.net = on; pill(); } }
+
+/* ---------------------------------------------------------------- look (white, navy for taps, red only for attention) */
+document.head.insertAdjacentHTML('beforeend', '<style>' + [
+  '#app{padding-bottom:calc(72px + env(safe-area-inset-bottom))}',
+  '.nav{position:fixed;left:0;right:0;bottom:0;z-index:30;background:#fff;border-top:1px solid var(--line);display:flex;justify-content:center;padding:4px 4px calc(4px + env(safe-area-inset-bottom))}',
+  '.nav button{flex:1;max-width:120px;display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 2px;font-size:11px;font-weight:600;color:var(--mut);border-radius:10px}',
+  '.nav button svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.8}.nav button[aria-current=page]{color:var(--navy)}.nav button[aria-current=page] svg{stroke-width:2.3}',
+  '.nav .dot{position:absolute;margin:-2px 0 0 18px;background:var(--navy);color:#fff;border-radius:999px;font-size:10px;padding:0 5px}',
+  '.chips{display:flex;gap:6px;overflow-x:auto;padding:2px 0 8px;scrollbar-width:none}.chip{border:1px solid var(--line);border-radius:999px;padding:7px 12px;font-size:13px;font-weight:600;white-space:nowrap;background:#fff}.chip[aria-pressed=true]{background:var(--navy);color:#fff;border-color:var(--navy)}',
+  '.in{width:100%;border:1.5px solid var(--grey);border-radius:12px;padding:12px 14px;font-size:16px}.in:focus{outline:none;border-color:var(--navy)}textarea.in{min-height:84px;resize:vertical}',
+  '.row{display:flex;gap:10px;align-items:center;width:100%;text-align:left;border-bottom:1px solid var(--line);padding:11px 2px}.row .m{flex:1;min-width:0}.row .m b{display:block;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+  '.row .r{text-align:right;flex:none}.row .r b{display:block}.att{color:var(--deep);font-weight:700}.ok{color:var(--grn);font-weight:600}',
+  '.asof{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:12px;color:var(--mut);margin:-2px 0 10px}',
+  '.kp{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px}.kp>div{background:var(--band);border-radius:12px;padding:10px}.kp small{display:block;color:var(--mut);font-size:12px}.kp b{font-size:17px}',
+  '.meter{height:6px;border-radius:3px;background:#e3e6ee;overflow:hidden;margin-top:6px}.meter i{display:block;height:100%;background:var(--navy)}',
+  '.sec{display:flex;justify-content:space-between;align-items:baseline;margin:16px 0 4px}.sec h3 small{font-family:Montserrat,sans-serif;font-size:12px;color:var(--mut);font-weight:600;margin-left:6px}',
+  '.ph{width:64px;height:64px;border-radius:10px;object-fit:cover;background:var(--band);flex:none}.ph.big{width:100%;height:auto;aspect-ratio:3/4;max-height:52vh;border-radius:14px}',
+  '.tag{display:inline-block;border-radius:6px;padding:1px 6px;font-size:11px;font-weight:700;margin-right:4px}.tag.core{background:#ecebf8;color:var(--navy)}.tag.amb{background:var(--ambg);color:var(--amb)}.tag.red{background:#fdecec;color:var(--deep)}.tag.grn{background:var(--grng);color:var(--grn)}',
+  '.acts{display:flex;gap:8px;margin:12px 0}.acts .btn{flex:1;padding:13px 8px;font-size:15px}',
+  '.tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:10px 0}.tile{border:2px solid var(--navy);border-radius:14px;min-height:78px;padding:6px 4px;display:flex;flex-direction:column;align-items:center;justify-content:center;user-select:none;-webkit-user-select:none;touch-action:manipulation;background:#fff}',
+  '.tile .s{font-size:16px;font-weight:700;color:var(--navy)}.tile .q{font-size:24px;font-weight:700;min-height:28px;line-height:1.15}.tile .l{font-size:11px;color:var(--mut)}.tile.has{background:#f1f0fb}.tile.out{border-color:var(--grey);background:#f3f4f6}.tile.out .s{color:#8b8f99}.tile:active{transform:scale(.96)}',
+  '.fam{display:flex;gap:8px;overflow-x:auto;padding:4px 0 8px}.fam button{flex:none;width:72px;text-align:center;font-size:11px;font-weight:600}.fam button img{width:72px;height:72px;border-radius:10px;object-fit:cover;background:var(--band);display:block;margin-bottom:2px;border:2px solid transparent}.fam button[aria-current=true] img{border-color:var(--navy)}',
+  '.obar{position:fixed;left:0;right:0;bottom:calc(58px + env(safe-area-inset-bottom));z-index:29;background:#fff;border-top:1px solid var(--line);padding:8px 12px;box-shadow:0 -4px 14px rgba(18,18,18,.06)}.obar .in2{max-width:536px;margin:0 auto;display:flex;gap:10px;align-items:center}.obar .btn{flex:none;width:auto;padding:12px 16px;font-size:15px}',
+  '.modal{position:fixed;inset:0;z-index:50;background:rgba(18,18,18,.45);display:flex;align-items:flex-end;justify-content:center}.modal .box{background:#fff;width:100%;max-width:560px;max-height:92vh;overflow:auto;border-radius:18px 18px 0 0;padding:16px 14px calc(16px + env(safe-area-inset-bottom))}',
+  '.toast{position:fixed;left:50%;bottom:140px;transform:translateX(-50%);background:var(--ink);color:#fff;border-radius:12px;padding:10px 14px;z-index:70;font-size:14px;max-width:92vw}',
+  'table.t{width:100%;border-collapse:collapse;font-size:13px}table.t th{text-align:left;color:var(--mut);font-weight:600;border-bottom:1px solid var(--line);padding:5px 4px}table.t td{border-bottom:1px solid var(--line);padding:6px 4px}table.t .n{text-align:right}',
+  '.more{display:block;width:100%;padding:12px;color:var(--navy);font-weight:700}',
+  '@media (min-width:700px){#app{max-width:760px}.tiles{grid-template-columns:repeat(6,1fr)}}'
+].join('') + '</style>');
+
+const IC = {
+  today: '<path d="M4 6h16v14H4zM4 10h16M8 3v4M16 3v4"/>', parties: '<circle cx="9" cy="8" r="3.2"/><path d="M3 20c.6-3.4 3-5.2 6-5.2s5.4 1.8 6 5.2"/><path d="M16 5.5a3 3 0 0 1 0 5.6M18 14.8c1.7.7 2.7 2.4 3 5.2"/>',
+  order: '<path d="M6 7h12l-1 13H7z"/><path d="M9 7a3 3 0 0 1 6 0"/>', stock: '<path d="M4 8l8-4 8 4v8l-8 4-8-4z"/><path d="M4 8l8 4 8-4M12 12v8"/>', rs: '<path d="M4 10l1.5-5h13L20 10M4 10v10h16V10M4 10h16M10 20v-5h4v5"/>'
+};
+const NAMES = { today: 'Today', parties: 'Parties', order: 'Order', stock: 'Stock', rs: 'RS stores' };
+const app = () => $('app');
+function tabs() { const u = S.sess.user, t = []; if (u.zone || u.owner) t.push('today', 'parties', 'order', 'stock'); if (u.rs) t.push('rs'); return t; }
+function topBar(title, sub, left, right) {
+  return '<div class="top">' + (left || '<img class="logo" src="icons/icon-192.png" alt="">') + '<div class="t"><b>' + esc(title) + '</b>' + (sub ? '<small>' + esc(sub) + '</small>' : '') + '</div><span id="pill"></span>' + (right || '<button type="button" class="lnk" id="tmore" aria-label="More">⋯</button>') + '</div>';
+}
+function nav() {
+  const T = tabs(); if (T.length < 2) return '';
+  return '<nav class="nav">' + T.map(k => '<button type="button" data-tab="' + k + '"' + (S.tab === k ? ' aria-current="page"' : '') + '><svg viewBox="0 0 24 24" aria-hidden="true">' + IC[k] + '</svg>' + NAMES[k] +
+    (k === 'order' && S.ord && S.ord.lines.length ? '<span class="dot">' + S.ord.lines.length + '</span>' : '') + '</button>').join('') + '</nav>';
+}
+function wireShell() {
+  document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => go(b.dataset.tab));
+  const m = $('tmore'); if (m) m.onclick = moreMenu; pill();
+}
+function pill() {
+  const el = $('pill'); if (!el) return; const n = S.ob.length;
+  el.className = 'pill ' + (n ? 'wait' : 'ok');
+  el.textContent = n ? n + ' waiting to send' + (S.net ? '' : ' · offline') : (S.net ? 'All sent ✓' : 'Offline');
+}
+let toastT;
+function toast(msg) { const old = document.querySelector('.toast'); if (old) old.remove(); clearTimeout(toastT);
+  const d = document.createElement('div'); d.className = 'toast'; d.setAttribute('role', 'status'); d.textContent = msg; document.body.appendChild(d); toastT = setTimeout(() => d.remove(), 2800); }
+function modal(html, wire) {
+  const m = document.createElement('div'); m.className = 'modal'; m.innerHTML = '<div class="box" role="dialog" aria-modal="true">' + html + '</div>';
+  const close = () => m.remove(); m.addEventListener('click', e => { if (e.target === m) close(); });
+  document.body.appendChild(m); wire(m, close); return m;
+}
+function ask(title, text, yes, no) {
+  return new Promise(ok => modal('<h2>' + esc(title) + '</h2><p class="mut">' + esc(text) + '</p><div class="acts"><button type="button" class="btn ghost" data-n>' + esc(no || 'No') + '</button><button type="button" class="btn" data-y>' + esc(yes || 'Yes') + '</button></div>',
+    (m, close) => { m.querySelector('[data-y]').onclick = () => { close(); ok(true); }; m.querySelector('[data-n]').onclick = () => { close(); ok(false); }; }));
+}
+function askNum(title, val) {
+  return new Promise(ok => modal('<h2>' + esc(title) + '</h2><input class="in" id="mnum" type="number" inputmode="numeric" min="0" style="margin-top:12px;font-size:28px;text-align:center" value="' + (val || '') + '"><div class="acts"><button type="button" class="btn ghost" data-n>Cancel</button><button type="button" class="btn" data-y>Set</button></div>',
+    (m, close) => { const i = m.querySelector('#mnum'); i.focus(); i.select(); const done = () => { close(); ok(Math.max(0, Math.floor(Number(i.value) || 0))); };
+      m.querySelector('[data-y]').onclick = done; i.onkeydown = e => { if (e.key === 'Enter') done(); }; m.querySelector('[data-n]').onclick = () => { close(); ok(null); }; }));
+}
+
+/* ---------------------------------------------------------------- data helpers */
+const P = () => (S.D && S.D.sales && S.D.sales.parties) || [];   // [code, name, town, due, oldest days, bills, promise, kept %, last visit, disc %, last receipt]
+const pty = c => P().find(p => p[0] === c);
+const K = () => (S.K && S.K.rows) || [];   // [design, category, product, pattern, fit, MRP, photo, family, core, dealer price, sizes]
+const des = d => K().find(r => r[0] === d);
+const isBottom = r => /TROUSER|DENIM|JEAN|BOTTOM/i.test(String(r[1]) + ' ' + String(r[2]));
+const szName = (r, i) => { const h = String(((S.K && S.K.sizes) || [])[i] || ''), p = h.split('/'); return p.length > 1 ? (isBottom(r) ? p[1] : p[0]) : h; };
+const famOf = r => r && r[7] ? K().filter(x => x[7] === r[7]) : (r ? [r] : []);
+const ordPcs = o => sum(o.lines.map(l => sum(l.sz)));
+const ordMrp = o => sum(o.lines.map(l => l.m * sum(l.sz)));
+const waiting = kind => S.ob.filter(x => x.kind === kind);
+function bump() { S.D && keep('D' + S.zone, S.D); }
+
+/* ---------------------------------------------------------------- start: draw from the phone's copy first, then ask the server */
+(async function start() {
+  try {
+    const [sess, zone, ob, hist, ord] = await Promise.all([DB.get('kv', 'sess'), DB.get('kv', 'zone'), DB.all('outbox'), DB.get('kv', 'hist'), DB.get('kv', 'ord')]);
+    Object.assign(S, { sess: sess || null, zone: zone || 0, ob: (ob || []).sort((a, b) => a.t - b.t), hist: hist || [], ord: ord || null });
+    if (S.sess) { const [D, Kk] = await Promise.all([DB.get('kv', 'D' + S.zone), DB.get('kv', 'K')]); S.D = D || null; S.K = Kk || null; }
+  } catch (e) { /* private mode: works for this visit only */ }
+  if (!S.sess) signIn(); else go(tabs()[0]);
+  setInterval(() => { if (S.ob.length) flush(); }, T.out); setInterval(() => refresh(), T.ref);
+  window.addEventListener('online', () => { flush(); refresh(); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { flush(); if (!S.D || Date.now() - (S.D.got || 0) > 120000) refresh(); } });
+  if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
+  if (S.sess) { flush(); refresh(); }
+})();
+
+async function refresh(force) {
+  if (!S.sess || S.busy || (document.hidden && !force)) return; S.busy = true; asOf();
+  const u = S.sess.user;
+  try {
+    const D = await call('api_sapLoad', S.zone || ''); D.got = Date.now(); S.D = D; S.sess.user = D.user; keep('sess', S.sess); bump();
+    if (D.user.zone || D.user.owner) { const k = await call('api_sapStock').catch(() => null); if (k && k.rows) { S.K = k; keep('K', k); } }
+    if (!S.modalOpen) redraw();
+  } catch (e) { if (e.srv) toast(e.message); } finally { S.busy = false; asOf(); }
+  return u;
+}
+function asOf() {
+  const el = $('asof'); if (!el) return; const D = S.D;
+  el.innerHTML = '<span>' + (D ? 'Data as of ' + esc(D.at) + (D.sales && D.sales.asOf ? ' · dues as on ' + esc(dm(D.sales.asOf)) : '') : 'No data on this phone yet') + '</span>' +
+    '<button type="button" class="lnk xs" id="aref">' + (S.busy ? 'Refreshing…' : S.net ? 'Refresh' : 'Offline') + '</button>';
+  $('aref').onclick = () => refresh(true);
+}
+function go(tab) { S.tab = tab; S.cur = null; window.scrollTo(0, 0); redraw(); }
+function redraw() {
+  if (!S.sess) return; const t = S.tab || tabs()[0];
+  if (S.cur && S.cur.k === 'party') return party(S.cur.c, true);
+  if (S.cur && S.cur.k === 'review' && S.ord) return review();
+  ({ today: today, parties: parties, order: order, stock: stock, rs: rsTab })[t]();
+}
+function page(title, sub, body, extra, left) {
+  app().innerHTML = topBar(title, sub, left) + '<div class="wrap"><div class="asof" id="asof"></div>' + body + '</div>' + (extra || '') + nav();
+  wireShell(); asOf();
+}
+function loading() { return S.D ? '' : '<div class="skel b"></div><div class="skel" style="width:70%"></div><div class="skel b"></div><p class="mut sm">' + (S.net ? 'Bringing your data onto this phone…' : 'No internet. Your data comes the first time the phone is online.') + '</p>'; }
+
+/* ---------------------------------------------------------------- sign in */
+function signIn(msg) {
+  S.tab = 'signin';
+  app().innerHTML = topBar('Regency Sales', 'Your parties, orders and stock', '', ' ') + '<div class="wrap"><h1 style="margin:12px 0 4px">Sign in</h1><p class="mut sm">Same login ID and PIN as the Regency app. The phone stays signed in for 5 days.</p>' +
+    '<label class="sm mut" for="sid">Login ID</label><input class="in" id="sid" autocomplete="username" autocapitalize="none" style="margin:4px 0 12px">' +
+    '<label class="sm mut" for="spin">PIN</label><input class="in" id="spin" type="password" inputmode="numeric" autocomplete="current-password" style="margin:4px 0 16px">' +
+    '<p class="warn sm" id="serr">' + esc(msg || '') + '</p><button type="button" class="btn" id="sgo">Sign in</button></div>';
+  pill();
+  const run = async () => {
+    const b = $('sgo'); b.disabled = true; b.textContent = 'Signing in…'; $('serr').textContent = '';
+    try {
+      const r = await post('api_sapSignIn', [$('sid').value.trim(), $('spin').value.trim()]);
+      if (!r || r.error) throw new Error((r && r.error) || 'Sign-in failed.');
+      S.sess = { token: r.token, dev: r.dev, user: r.user }; await keep('sess', S.sess);
+      S.zone = 0; S.D = await DB.get('kv', 'D0').catch(() => null); go(tabs()[0]); refresh(true); flush();
+    } catch (e) { $('serr').textContent = e.srv || S.net ? e.message : 'No internet. Sign in needs the internet once.'; b.disabled = false; b.textContent = 'Sign in'; }
+  };
+  $('sgo').onclick = run; $('spin').onkeydown = e => { if (e.key === 'Enter') run(); };
+}
+async function signOut(expired) {
+  if (!expired) { if (S.ob.length && !(await ask('Still waiting to send', S.ob.length + ' item(s) have not gone yet. Sign out anyway? They stay on this phone and go after the next sign-in.', 'Sign out', 'Stay'))) return;
+    post('api_sapSignOut', [S.sess.token, S.sess.dev]).catch(() => {}); }
+  S.sess = null; S.D = null; S.K = null; await DB.del('kv', 'sess'); signIn(expired ? 'Please sign in again.' : '');
+}
+function moreMenu() {
+  const u = S.sess.user, Z = (S.D && S.D.zones) || [];
+  modal('<h2>' + esc(u.name) + '</h2><p class="mut sm">' + esc(u.role) + (u.zone ? ' · zone ' + u.zone : '') + ' · app ' + VER + '</p>' +
+    (u.owner && Z.length ? '<p class="sm" style="margin:12px 0 6px"><b>Show zone</b></p><div class="chips">' + Z.map(z => '<button type="button" class="chip" data-z="' + z[0] + '" aria-pressed="' + ((S.zone || S.D.sales && S.D.sales.zone) === z[0]) + '">' + z[0] + ' · ' + esc(z[1]) + '</button>').join('') + '</div>' : '') +
+    (S.ob.length ? '<p class="sm" style="margin:12px 0 4px"><b>Waiting to send</b></p>' + S.ob.map(x => '<div class="row"><div class="m"><b>' + esc(x.label) + '</b><span class="xs ' + (x.err ? 'att' : 'mut') + '">' + esc(x.err || 'Goes when the signal is back') + '</span></div>' + (x.err ? '<button type="button" class="lnk sm" data-drop="' + esc(x.pid) + '">Remove</button>' : '') + '</div>').join('') : '') +
+    '<div class="acts"><button type="button" class="btn ghost" data-o>Sign out</button><button type="button" class="btn" data-c>Close</button></div>',
+  (m, close) => {
+    m.querySelector('[data-c]').onclick = close; m.querySelector('[data-o]').onclick = () => { close(); signOut(); };
+    m.querySelectorAll('[data-z]').forEach(b => b.onclick = async () => { close(); S.zone = Number(b.dataset.z); keep('zone', S.zone); S.D = (await DB.get('kv', 'D' + S.zone).catch(() => null)) || S.D; go(S.tab); refresh(true); });
+    m.querySelectorAll('[data-drop]').forEach(b => b.onclick = async () => { if (!(await ask('Remove it?', 'It was refused by the server and will not be sent.', 'Remove', 'Keep'))) return; await DB.del('outbox', b.dataset.drop); S.ob = S.ob.filter(x => x.pid !== b.dataset.drop); close(); pill(); redraw(); });
+  });
+}
+
+/* ---------------------------------------------------------------- Today */
+function prow(p, right, sub) {
+  return '<button type="button" class="row" data-p="' + esc(p[0]) + '"><div class="m"><b>' + esc(p[1]) + '</b><span class="xs mut">' + (sub || esc(p[2] || '')) + '</span></div><div class="r">' + right + '</div></button>';
+}
+const dueR = p => '<b>' + (p[3] ? rs(p[3]) : '–') + '</b>' + (p[4] ? '<span class="xs ' + (p[4] > 90 ? 'att' : 'mut') + '">' + p[4] + ' days</span>' : '');
+function today() {
+  const D = S.D, s = D && D.sales, u = S.sess.user;
+  if (!s) return page('Today', u.name, loading());
+  const t = D.today || todayIso(), L = P(), m = s.month || {};
+  const pr = L.filter(p => p[6] && p[6][0] === t), brk = s.brk || [], o90 = L.filter(p => p[4] > 90).sort((a, b) => b[3] - a[3]);
+  const sug = L.filter(p => p[3] > 0 && (!p[8] || daysAgo(p[8][0]) > 30)).sort((a, b) => b[3] - a[3]).slice(0, 8);
+  const pc = m.t ? Math.round(100 * m.o / m.t) : 0, myV = waiting('visit').length;
+  const body = '<div class="kp"><div><small>Ordered this month</small><b>' + fmt(m.o) + ' pcs</b>' + (m.t ? '<div class="meter"><i style="width:' + Math.min(100, pc) + '%"></i></div><small>' + pc + '% of ' + fmt(m.t) + ' target</small>' : '') + '</div>' +
+    '<div><small>Billed this month</small><b>' + fmt(m.b) + ' pcs</b><small>Collected ' + rs(m.c) + '</small></div></div>' +
+    '<div class="sec"><h3>Promises due today<small>' + pr.length + '</small></h3></div>' + (pr.length ? pr.map(p => prow(p, '<b>' + rs(p[6][1]) + '</b><span class="xs mut">promised</span>')).join('') : '<p class="sm mut">None today.</p>') +
+    (brk.length ? '<div class="sec"><h3>Promises broken this week<small>' + brk.length + '</small></h3></div>' + brk.map(b => { const p = pty(b[0]) || [b[0], b[1], '', 0, 0]; return prow(p, '<b class="att">' + rs(b[3]) + '</b><span class="xs mut">' + dm(b[2]) + '</span>'); }).join('') : '') +
+    '<div class="sec"><h3>Visits to make<small>dues, no visit in 30 days</small></h3></div>' + (sug.length ? sug.map(p => prow(p, dueR(p), esc(p[2] || '') + (p[8] ? ' · last visit ' + dm(p[8][0]) : ' · no visit yet'))).join('') : '<p class="sm mut">All parties with dues were visited this month.</p>') +
+    (myV ? '<p class="xs mut">' + myV + ' visit note(s) on this phone waiting to send.</p>' : '') +
+    '<div class="sec"><h3>Bills over 90 days<small>' + o90.length + ' parties</small></h3></div>' + (o90.length ? o90.slice(0, 15).map(p => prow(p, dueR(p))).join('') + (o90.length > 15 ? '<button type="button" class="more" id="t90">All ' + o90.length + ' in Parties ›</button>' : '') : '<p class="sm mut">None.</p>') +
+    '<div class="sec"><h3>My orders</h3></div>' + ordersList();
+  page('Today', (s.name || u.name) + (u.owner ? ' · zone ' + s.zone : ''), body);
+  wireRows(); if ($('t90')) $('t90').onclick = () => { S.pf = 'o90'; go('parties'); };
+}
+function ordersList() {
+  const w = waiting('order').map(x => '<div class="row"><div class="m"><b>' + esc(x.o.party) + '</b><span class="xs mut">' + esc(x.at) + '</span></div><div class="r"><b>' + fmt(ordPcs(x.o)) + ' pcs</b><span class="tag ' + (x.err ? 'red' : 'amb') + '">' + (x.err ? 'Refused' : 'Waiting') + '</span></div></div>');
+  const O = ((S.D.sales || {}).orders || []).slice(0, 10).map(o => '<div class="row"><div class="m"><b>' + esc(o[3]) + '</b><span class="xs mut">' + esc(o[0]) + ' · ' + dm(o[1]) + '</span></div><div class="r"><b>' + fmt(o[5]) + ' pcs</b><span class="tag ' + (/accept|billed/i.test(o[4]) ? 'grn' : 'core') + '">' + esc(o[4]) + '</span></div></div>');
+  return w.concat(O).join('') || '<p class="sm mut">No orders yet.</p>';
+}
+function wireRows(root) { (root || document).querySelectorAll('[data-p]').forEach(b => b.onclick = () => party(b.dataset.p)); }
+
+/* ---------------------------------------------------------------- Parties */
+const PF = { all: ['All', () => true], due: ['Due', p => p[3] > 0], o90: ['Over 90 days', p => p[4] > 90], pr: ['Promised', p => !!p[6]], nv: ['No visit 30 days', p => !p[8] || daysAgo(p[8][0]) > 30] };
+function parties() {
+  if (!S.D || !S.D.sales) return page('Parties', '', loading());
+  const L = P(), q = (S.pq || '').toUpperCase(), f = PF[S.pf] || PF.all;
+  const R = L.filter(p => f[1](p) && (!q || String(p[1]).toUpperCase().includes(q) || String(p[0]).toUpperCase().includes(q) || String(p[2]).toUpperCase().includes(q)))
+    .sort((a, b) => S.pf === 'all' ? String(a[1]).localeCompare(String(b[1])) : b[3] - a[3]);
+  const due = sum(R.map(p => p[3]));
+  page('My parties', (S.sess.user.owner ? 'Zone ' + S.D.sales.zone + ' · ' : '') + L.length + ' parties · ' + rs(sum(L.map(p => p[3]))) + ' due',
+    '<input class="in" id="pq" placeholder="Find a party, code or town" autocomplete="off" value="' + esc(S.pq || '') + '" style="margin-bottom:8px">' +
+    '<div class="chips">' + Object.keys(PF).map(k => '<button type="button" class="chip" data-f="' + k + '" aria-pressed="' + (S.pf === k) + '">' + PF[k][0] + '</button>').join('') + '</div>' +
+    '<p class="xs mut" style="margin:0 0 4px">' + R.length + ' shown · ' + rs(due) + ' due</p><div id="pl"></div>');
+  const draw = n => { $('pl').innerHTML = R.slice(0, n).map(p => prow(p, dueR(p), esc(p[2] || '') + (p[10] ? ' · paid ' + dm(p[10][0]) : '') + (p[7] != null ? ' · <span class="' + (p[7] < 50 ? 'att' : '') + '">kept ' + p[7] + '%</span>' : ''))).join('') +
+    (R.length > n ? '<button type="button" class="more" id="pmore">Show ' + Math.min(80, R.length - n) + ' more</button>' : '') + (R.length ? '' : '<p class="sm mut">No party matches.</p>');
+    wireRows($('pl')); if ($('pmore')) $('pmore').onclick = () => draw(n + 80); };
+  draw(80);
+  $('pq').oninput = e => { S.pq = e.target.value; const pos = e.target.selectionStart; parties(); const i = $('pq'); i.focus(); i.setSelectionRange(pos, pos); };
+  document.querySelectorAll('[data-f]').forEach(b => b.onclick = () => { S.pf = b.dataset.f; parties(); });
+}
+async function party(code, noFetch) {
+  const p = pty(code); if (!p) return go(S.tab); const u = S.sess.user, from = S.tab; S.cur = { k: 'party', c: code };
+  const draw = x => {
+    const kp = (t, v, s, att) => '<div><small>' + t + '</small><b class="' + (att ? 'att' : '') + '">' + v + '</b>' + (s ? '<small>' + s + '</small>' : '') + '</div>';
+    const bills = x ? x.open.map(b => [b[0], b[1], b[3], b[4]]) : p[5];
+    page(p[1], esc(p[2] || '') + ' · ' + p[0],
+      '<div class="kp">' + kp('Due', rs(x ? x.total : p[3]), x && x.onAcc ? rs(x.onAcc) + ' on account' : (p[4] ? 'oldest bill ' + p[4] + ' days' : ''), p[4] > 90) +
+      kp('Last paid', p[10] ? rs(p[10][1]) : x && x.last ? rs(x.last.amt) : '–', p[10] ? dm(p[10][0]) : x && x.last ? dm(x.last.date) : 'no receipt yet') +
+      kp('Promises kept', p[7] != null ? p[7] + '%' : '–', p[6] ? 'next: ' + rs(p[6][1]) + ' on ' + dm(p[6][0]) : '', p[7] != null && p[7] < 50) +
+      kp('Pays in', x && x.avgPd != null ? x.avgPd + ' days' : '–', 'on average' + (p[9] ? ' · ' + p[9] + '% in bill' : ''), x && x.avgPd > 90) + '</div>' +
+      '<div class="acts"><button type="button" class="btn" id="yo">Take order</button><button type="button" class="btn ghost" id="yv">Record visit</button></div>' +
+      (u.follow ? '<button type="button" class="btn ghost" id="yn" style="margin-bottom:12px">Payment note / promise</button>' : '') +
+      (p[8] ? '<div class="band sm">Last visit ' + dm(p[8][0]) + (p[8][2] ? ' · ' + esc(p[8][2]) : '') + '</div>' : '') +
+      '<div class="sec"><h3>Unpaid bills<small>' + (x ? x.open.length : bills.length) + '</small></h3></div>' + (bills.length ? '<table class="t"><thead><tr><th>Bill</th><th>Date</th><th class="n">Balance</th><th class="n">Days</th></tr></thead><tbody>' +
+        bills.map(b => '<tr><td>' + esc(b[0]) + '</td><td>' + dm(b[1]) + '</td><td class="n">' + fmt(b[2]) + '</td><td class="n ' + (b[3] > 90 ? 'att' : '') + '">' + fmt(b[3]) + '</td></tr>').join('') + '</tbody></table>' : '<p class="sm mut">Nothing unpaid.</p>') +
+      (x && x.months && x.months.length ? '<div class="sec"><h3>Sale this year<small>v last year</small></h3></div><table class="t"><tbody>' + x.months.map(m => '<tr><td>' + esc(m[0]) + '</td><td class="n">' + rs(m[1]) + '</td><td class="n mut">' + rs(m[2]) + '</td></tr>').join('') + '</tbody></table>' : '') +
+      (x ? '' : '<p class="xs mut" style="margin-top:10px">' + (S.net ? 'Bringing the full party sheet…' : 'Full party sheet when online.') + '</p>'),
+      '', '<button type="button" class="lnk" id="yb" aria-label="Back">‹</button>');
+    $('yb').onclick = () => go(from); $('yo').onclick = () => startOrder(p[0]); $('yv').onclick = () => visitBox(p); if ($('yn')) $('yn').onclick = () => noteBox(p);
+  };
+  const kx = 'pty' + code, have = await DB.get('kv', kx).catch(() => null); draw(have); if (noFetch) return; window.scrollTo(0, 0);
+  try { const x = await call('api_sapParty', code); keep(kx, x); if ($('yb') && S.cur && S.cur.c === code) draw(x); } catch (e) { if (e.srv && $('yb')) toast(e.message); }
+}
+
+/* ---------------------------------------------------------------- visit and payment note (outbox) */
+function shrink(file) {   // phone photo -> 1280 px JPEG, base64 without the prefix
+  return new Promise((ok, no) => { const img = new Image(), url = URL.createObjectURL(file);
+    img.onload = () => { const k = Math.min(1, 1280 / Math.max(img.width, img.height)), c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url); ok(c.toDataURL('image/jpeg', 0.72).split(',')[1]); };
+    img.onerror = () => no(new Error('Could not read the photo.')); img.src = url; });
+}
+async function queue(kind, x, label) {
+  const it = { pid: x.pid, kind: kind, x: x, label: label, t: Date.now(), at: new Date().toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }), zone: S.zone || '' };
+  if (kind === 'order') it.o = x;
+  await DB.put('outbox', it.pid, it); S.ob.push(it); pill(); flush();
+}
+function visitBox(p) {
+  let b64 = '';
+  modal('<h2>Visit · ' + esc(p[1]) + '</h2><p class="mut sm">What happened at the shop. A photo is optional.</p><textarea class="in" id="vn" placeholder="e.g. Met the owner, will pay Friday, wants more Legend"></textarea>' +
+    '<label class="btn ghost" style="margin-top:10px">📷 Add a photo<input type="file" id="vf" accept="image/*" capture="environment" hidden></label><p class="xs mut" id="vfs"></p>' +
+    '<div class="acts"><button type="button" class="btn ghost" data-n>Cancel</button><button type="button" class="btn" data-y>Save visit</button></div>',
+  (m, close) => {
+    m.querySelector('#vf').onchange = async e => { const f = e.target.files[0]; if (!f) return; m.querySelector('#vfs').textContent = 'Reading the photo…';
+      try { b64 = await shrink(f); m.querySelector('#vfs').textContent = 'Photo added ✓'; } catch (er) { m.querySelector('#vfs').textContent = er.message; } };
+    m.querySelector('[data-n]').onclick = close;
+    m.querySelector('[data-y]').onclick = async () => { const note = m.querySelector('#vn').value.trim(); if (!note && !b64) { toast('Write a note or add a photo.'); return; }
+      close(); await queue('visit', { pid: pid('V'), c: p[0], note: note, b64: b64 }, 'Visit · ' + p[1]);
+      p[8] = [todayIso(), 'N', note.slice(0, 80)]; bump(); buzz(20); toast('Visit saved on this phone · sending'); redrawParty(p[0]); };
+    m.querySelector('#vn').focus();
+  });
+}
+function noteBox(p) {
+  modal('<h2>Payment · ' + esc(p[1]) + '</h2><p class="mut sm">A note, or a promise when you give a date. Goes to the same follow-up list as Payments.</p><textarea class="in" id="nn" placeholder="What the party said"></textarea>' +
+    '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px"><label class="xs mut">Promised date<input class="in" id="nd" type="date" min="' + todayIso() + '"></label><label class="xs mut">Amount ₹<input class="in" id="na" type="number" inputmode="numeric" min="0"></label></div>' +
+    '<div class="acts"><button type="button" class="btn ghost" data-n>Cancel</button><button type="button" class="btn" data-y>Save</button></div>',
+  (m, close) => {
+    m.querySelector('[data-n]').onclick = close;
+    m.querySelector('[data-y]').onclick = async () => { const note = m.querySelector('#nn').value.trim(), date = m.querySelector('#nd').value, amount = Number(m.querySelector('#na').value) || 0;
+      if (!note && !date) { toast('Write the note, or give a promised date.'); return; }
+      close(); await queue('note', { pid: pid('N'), c: p[0], note: note, date: date, amount: amount }, (date ? 'Promise · ' : 'Note · ') + p[1]);
+      if (date) { p[6] = [date, amount]; bump(); } buzz(20); toast('Saved on this phone · sending'); redrawParty(p[0]); };
+  });
+}
+function redrawParty(c) { if ($('yb') && S.cur && S.cur.c === c) party(c, true); }
+
+let flushing = false;
+async function flush() {
+  if (flushing || !S.sess || !S.ob.length) return; flushing = true;
+  const FN = { order: 'api_sapOrder', visit: 'api_sapVisit', note: 'api_sapNote' };
+  try {
+    for (const it of S.ob.slice()) {
+      const args = it.kind === 'note' ? [it.x] : [it.x, it.zone];
+      let r; try { r = await call(FN[it.kind], ...args); } catch (e) { if (!e.srv) break; r = { error: e.message }; }
+      if (r && r.error) { it.err = r.error; await DB.put('outbox', it.pid, it); continue; }
+      await DB.del('outbox', it.pid); S.ob = S.ob.filter(x => x.pid !== it.pid);
+      if (it.kind === 'order' && S.D && S.D.sales) { const o = it.o; S.D.sales.orders = S.D.sales.orders || []; if (!S.D.sales.orders.some(x => x[0] === r.no)) S.D.sales.orders.unshift([r.no, todayIso(), o.pc, o.party, 'Sent', r.pcs, ordMrp(o)]); bump(); toast('Order ' + r.no + ' sent ✓'); }
+    }
+  } finally { flushing = false; pill(); if (S.tab === 'today' && !S.cur && !document.querySelector('.modal')) today(); }
+}
+
+/* ---------------------------------------------------------------- photos (kept on the phone after the first look) */
+const thQ = new Set(); let thBusy = false;
+async function photos(root) {
+  const imgs = [...(root || document).querySelectorAll('img[data-ph]')]; if (!imgs.length) return;
+  for (const im of imgs) { const id = im.dataset.ph; const src = S.th[id] || (S.th[id] = await DB.get('thumbs', id).catch(() => null)); if (src) im.src = src; else thQ.add(id); }
+  if (!thQ.size || thBusy || !S.net) return; thBusy = true;
+  try { while (thQ.size) { const part = [...thQ].slice(0, 24); part.forEach(i => thQ.delete(i)); const r = await call('api_sapThumbs', part).catch(() => ({}));
+    for (const k of Object.keys(r || {})) { S.th[k] = r[k]; DB.put('thumbs', k, r[k]).catch(() => {}); document.querySelectorAll('img[data-ph="' + k + '"]').forEach(im => { im.src = r[k]; }); } } } finally { thBusy = false; }
+}
+
+/* ---------------------------------------------------------------- Stock (fresh only: assorted never counts) */
+function stockList(R, n, inOrder) {
+  return R.slice(0, n).map(r => { const f = r[7] ? famOf(r).length : 1, got = inOrder && S.ord ? S.ord.lines.find(l => l.d === r[0]) : null;
+    return '<button type="button" class="row" data-d="' + esc(r[0]) + '"><img class="ph" data-ph="' + esc(r[6]) + '" alt=""><div class="m"><b>' + esc(r[0]) + '</b><span class="xs mut">' + esc(r[2]) + ' · ' + esc(r[4]) + (r[3] ? ' · ' + esc(r[3]) : '') + '</span><div>' +
+      (r[8] ? '<span class="tag core">Core</span>' : '') + (f > 1 ? '<span class="tag grn">' + f + ' colours</span>' : '') + (got ? '<span class="tag amb">In order ' + sum(got.sz) + '</span>' : '') + '</div></div>' +
+      '<div class="r"><b>' + rs(r[5]) + '</b><span class="xs mut">' + fmt(sum(r[10])) + ' in stock</span></div></button>'; }).join('');
+}
+function stockFilter() {
+  const q = (S.sq || '').toUpperCase(), c = S.sf;
+  return K().filter(r => (!c || (c === '★' ? r[8] : r[1] === c)) && (!q || (r[0] + ' ' + r[2] + ' ' + r[3] + ' ' + r[4] + ' ' + r[7]).toUpperCase().includes(q)))
+    .sort((a, b) => String(a[1]).localeCompare(String(b[1])) || String(a[7] || a[0]).localeCompare(String(b[7] || b[0])) || String(a[0]).localeCompare(String(b[0])));   // a family's colours sit together
+}
+function stockBody(inOrder) {
+  const cats = [...new Set(K().map(r => r[1]))].filter(Boolean).sort();
+  return '<input class="in" id="sq" placeholder="Design no., product, fit, pattern" autocomplete="off" value="' + esc(S.sq || '') + '" style="margin-bottom:8px">' +
+    '<div class="chips"><button type="button" class="chip" data-c="" aria-pressed="' + !S.sf + '">All</button><button type="button" class="chip" data-c="★" aria-pressed="' + (S.sf === '★') + '">Core</button>' +
+    cats.map(c => '<button type="button" class="chip" data-c="' + esc(c) + '" aria-pressed="' + (S.sf === c) + '">' + esc(c) + '</button>').join('') + '</div><div id="sl"></div>';
+}
+function wireStock(inOrder, redo) {
+  const R = stockFilter();
+  const draw = n => { $('sl').innerHTML = '<p class="xs mut" style="margin:0 0 4px">' + R.length + (R.length === 1 ? ' design · ' : ' designs · ') + fmt(sum(R.map(r => sum(r[10])))) + ' pcs fresh stock' + (S.K && S.K.asOn ? ' · stock as on ' + dm(S.K.asOn) : '') + '</p>' +
+    stockList(R, n, inOrder) + (R.length > n ? '<button type="button" class="more" id="smore">Show ' + Math.min(60, R.length - n) + ' more</button>' : '') + (R.length ? '' : '<p class="sm mut">' + (K().length ? 'No design matches.' : S.K && S.K.err ? esc(S.K.err) : 'Stock comes the first time the phone is online.') + '</p>');
+    $('sl').querySelectorAll('[data-d]').forEach(b => b.onclick = () => designBox(b.dataset.d, inOrder));
+    if ($('smore')) $('smore').onclick = () => draw(n + 60); photos($('sl')); };
+  draw(40);
+  $('sq').oninput = e => { S.sq = e.target.value; const pos = e.target.selectionStart; redo(); const i = $('sq'); i.focus(); i.setSelectionRange(pos, pos); };
+  document.querySelectorAll('[data-c]').forEach(b => b.onclick = () => { S.sf = b.dataset.c; redo(); });
+}
+function stock() {
+  page('Stock', 'Fresh stock with photos', stockBody(false));
+  wireStock(false, stock);
+}
+function designBox(d, inOrder) {
+  const r = des(d); if (!r) return; S.modalOpen = true;
+  const F = famOf(r), canOrder = !!S.ord, l = canOrder ? S.ord.lines.find(x => x.d === d) : null, q = l ? l.sz.slice() : z12();
+  const idx = r[10].map((v, i) => v > 0 || q[i] > 0 ? i : -1).filter(i => i >= 0);
+  const tiles = () => idx.map(i => '<button type="button" class="tile' + (q[i] ? ' has' : '') + (r[10][i] - q[i] <= 0 && !q[i] ? ' out' : '') + '" data-i="' + i + '" aria-label="' + esc(szName(r, i)) + ', ' + q[i] + '"><span class="s">' + esc(szName(r, i)) + '</span><span class="q">' + (q[i] || '') + '</span><span class="l">' + Math.max(0, r[10][i] - q[i]) + ' left</span></button>').join('');
+  modal('<div style="display:flex;gap:12px;align-items:flex-start"><img class="ph" style="width:96px;height:128px" data-ph="' + esc(r[6]) + '" alt=""><div style="min-width:0;flex:1"><h2>' + esc(d) + '</h2><p class="sm mut" style="margin:2px 0">' + esc(r[2]) + ' · ' + esc(r[4]) + (r[3] ? ' · ' + esc(r[3]) : '') + '</p>' +
+    '<p class="sm" style="margin:2px 0"><b>' + rs(r[5]) + '</b> MRP' + (r[9] ? ' · ' + rs(r[9]) + ' dealer' : '') + '</p>' + (r[8] ? '<span class="tag core">Core</span>' : '') + '</div><button type="button" class="lnk" data-x aria-label="Close">✕</button></div>' +
+    (F.length > 1 ? '<p class="xs mut" style="margin:10px 0 2px">Same family · ' + F.length + ' colours</p><div class="fam">' + F.map(x => '<button type="button" data-fd="' + esc(x[0]) + '" aria-current="' + (x[0] === d) + '"><img data-ph="' + esc(x[6]) + '" alt="">' + esc(x[0]) + '<br><span class="mut">' + fmt(sum(x[10])) + ' pcs</span></button>').join('') + '</div>' : '') +
+    (canOrder ? '<p class="xs mut" style="margin:8px 0 0">For <b>' + esc(S.ord.party) + '</b> · tap a size = +1 · hold to type a number</p><div class="tiles" id="dt">' + tiles() + '</div>' +
+      '<div class="acts"><button type="button" class="btn ghost" data-clr>Clear</button><button type="button" class="btn" data-ok>Done · <span id="dtot">' + sum(q) + '</span> pcs</button></div>' :
+      '<table class="t" style="margin-top:10px"><tbody><tr>' + idx.map(i => '<th>' + esc(szName(r, i)) + '</th>').join('') + '</tr><tr>' + idx.map(i => '<td>' + r[10][i] + '</td>').join('') + '</tr></tbody></table>' +
+      '<p class="xs mut" style="margin-top:10px">To order it, open a party and tap Take order.</p>'),
+  (m, close0) => {
+    const close = () => { S.modalOpen = false; close0(); }; let save = () => {};
+    m.addEventListener('click', e => { if (e.target === m) S.modalOpen = false; });
+    m.querySelector('[data-x]').onclick = close; photos(m);
+    m.querySelectorAll('[data-fd]').forEach(b => b.onclick = () => { if (b.dataset.fd === d) return; save(); close(); designBox(b.dataset.fd, inOrder); });
+    if (!canOrder) return;
+    const paint = () => { m.querySelector('#dt').innerHTML = tiles(); m.querySelector('#dtot').textContent = sum(q); wire(); };
+    const setQ = (i, n) => { if (n > r[10][i]) { toast('Only ' + r[10][i] + ' in stock in ' + szName(r, i)); n = r[10][i]; } q[i] = Math.max(0, n); buzz(8); paint(); };
+    const wire = () => m.querySelectorAll('#dt .tile').forEach(t => { const i = Number(t.dataset.i); let hold, long = false;
+      t.onpointerdown = () => { long = false; hold = setTimeout(async () => { long = true; const n = await askNum(szName(r, i) + ' · pieces', q[i]); if (n != null) setQ(i, n); }, 500); };
+      t.onpointerup = t.onpointerleave = () => clearTimeout(hold); t.onclick = () => { if (!long) setQ(i, q[i] + 1); }; });
+    save = () => { const o = S.ord, k = o.lines.findIndex(x => x.d === d);
+      if (sum(q)) { const line = { d: d, a: 0, m: r[5], f: r[4], dp: r[9] || 0, sz: q.slice(), ph: r[6] }; if (k >= 0) o.lines[k] = line; else o.lines.push(line); } else if (k >= 0) o.lines.splice(k, 1);
+      keepOrd(); };
+    m.querySelector('[data-clr]').onclick = () => { q.fill(0); paint(); };
+    m.querySelector('[data-ok]').onclick = () => { save(); close(); redraw(); };
+    wire();
+  });
+}
+
+/* ---------------------------------------------------------------- Take an order */
+function startOrder(code) {
+  const p = pty(code); if (!p) return;
+  if (S.ord && S.ord.lines.length && S.ord.pc !== code) {
+    ask('An order is open', 'The order for ' + S.ord.party + ' has ' + S.ord.lines.length + ' design(s). Keep it and start this one later?', 'Go to that order', 'Drop it, start new').then(k => {
+      if (!k) { S.ord = { pid: pid('P'), pc: p[0], party: p[1], di: p[9] || 0, note: '', lines: [] }; keepOrd(); } go('order'); });
+    return;
+  }
+  if (!S.ord || S.ord.pc !== code) { S.ord = { pid: pid('P'), pc: p[0], party: p[1], di: p[9] || 0, note: '', lines: [] }; keepOrd(); }
+  go('order');
+}
+function order() {
+  if (!S.D || !S.D.sales) return page('Order', '', loading());
+  if (!S.ord) {   // pick the party first
+    page('Take an order', 'Which party?', '<input class="in" id="oq" placeholder="Find a party" autocomplete="off" style="margin-bottom:8px"><div id="ol"></div>' +
+      (waiting('order').length ? '<div class="sec"><h3>Waiting to send</h3></div>' + ordersList() : ''));
+    const show = () => { const q = $('oq').value.trim().toUpperCase(); $('ol').innerHTML = P().filter(p => !q || String(p[1]).toUpperCase().includes(q) || String(p[0]).toUpperCase().includes(q)).slice(0, 60)
+      .map(p => '<button type="button" class="row" data-o="' + esc(p[0]) + '"><div class="m"><b>' + esc(p[1]) + '</b><span class="xs mut">' + esc(p[2] || '') + '</span></div><div class="r">' + dueR(p) + '</div></button>').join('');
+      $('ol').querySelectorAll('[data-o]').forEach(b => b.onclick = () => startOrder(b.dataset.o)); };
+    $('oq').oninput = show; show(); return;
+  }
+  const o = S.ord, p = pty(o.pc), warn = p && p[4] > 90 ? '<div class="band sm att">' + rs(p[3]) + ' due · oldest bill ' + p[4] + ' days. The order is still taken.</div>' : '';
+  page(o.party, 'Order · tap a design', warn + stockBody(true),
+    '<div class="obar"><div class="in2"><div style="flex:1" class="sm"><b>' + o.lines.length + '</b> designs · <b>' + fmt(ordPcs(o)) + '</b> pcs<br><span class="mut">' + rs(ordMrp(o)) + ' at MRP</span></div><button type="button" class="btn" id="orv"' + (o.lines.length ? '' : ' disabled') + '>Review ›</button></div></div><div style="height:70px"></div>',
+    '<button type="button" class="lnk" id="ox" aria-label="Close order">✕</button>');
+  wireStock(true, order); $('orv').onclick = review;
+  $('ox').onclick = async () => { if (o.lines.length && !(await ask('Drop this order?', o.lines.length + ' design(s) for ' + o.party + ' will be dropped.', 'Drop', 'Keep'))) return; S.ord = null; keepOrd(); order(); };
+}
+function review() {
+  const o = S.ord, hasDp = o.lines.every(l => l.dp > 0), bill = hasDp ? sum(o.lines.map(l => l.dp * sum(l.sz))) * (1 - (o.di || 0) / 100) : 0;
+  const szT = l => { const r = des(l.d) || [l.d, '', '', '', l.f]; return l.sz.map((v, i) => v ? szName(r, i) + '×' + v : '').filter(Boolean).join('  '); };
+  S.cur = { k: 'review' };
+  page('Review order', o.party, o.lines.map((l, k) => '<div class="row"><img class="ph" data-ph="' + esc(l.ph || '') + '" alt=""><div class="m"><b>' + esc(l.d) + '</b><span class="xs mut">' + esc(l.f) + ' · ' + szT(l) + '</span></div><div class="r"><b>' + sum(l.sz) + ' pcs</b><button type="button" class="lnk xs" data-e="' + k + '">Change</button></div></div>').join('') +
+    '<div class="kp" style="margin-top:12px"><div><small>Pieces</small><b>' + fmt(ordPcs(o)) + '</b></div><div><small>MRP value</small><b>' + rs(ordMrp(o)) + '</b></div><div><small>Bill value' + (o.di ? ' (less ' + o.di + '%)' : '') + '</small><b>' + (hasDp ? rs(bill) : '–') + '</b>' + (hasDp ? '' : '<small>when dealer prices are in</small>') + '</div><div><small>Designs</small><b>' + o.lines.length + '</b></div></div>' +
+    '<label class="sm mut" for="onote">Note for Rahul (optional)</label><textarea class="in" id="onote" style="margin-top:4px">' + esc(o.note || '') + '</textarea>' +
+    '<button type="button" class="btn" id="osave" style="margin-top:12px">Send order</button><p class="xs mut" style="text-align:center">Saved on this phone first; goes to Rahul the moment there is signal. Never sent twice.</p>',
+    '', '<button type="button" class="lnk" id="rb" aria-label="Back">‹</button>');
+  photos(); $('rb').onclick = () => go('order');
+  $('onote').oninput = e => { o.note = e.target.value; keepOrd(); };
+  document.querySelectorAll('[data-e]').forEach(b => b.onclick = () => { const l = o.lines[Number(b.dataset.e)]; if (des(l.d)) designBox(l.d, true); else toast('This design is no longer in fresh stock.'); });
+  $('osave').onclick = async () => {
+    if (!o.lines.length) return; $('osave').disabled = true;
+    const x = { pid: o.pid, pc: o.pc, party: o.party, note: o.note || '', bill: Math.round(bill), lines: o.lines.map(l => ({ d: l.d, a: 0, m: l.m, f: l.f, sz: l.sz })) };
+    await queue('order', x, 'Order · ' + o.party + ' · ' + ordPcs(o) + ' pcs'); S.ord = null; keepOrd(); buzz([20, 40, 20]); toast('Order saved on this phone · sending'); go('today');
+  };
+}
+
+/* ---------------------------------------------------------------- RS stores (read only in the first version) */
+function rsTab() {
+  const R = S.D && S.D.rs;
+  if (!R) return page('RS stores', '', loading());
+  if (R.err) return page('RS stores', '', '<p class="sm att">' + esc(R.err) + '</p>');
+  const t = todayIso(), wk = new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10), by = {};
+  (R.stores || []).forEach(s => { by[s[0]] = { n: s[1], w: 0, wv: 0, m: 0, mv: 0, c: null, r: 0 }; });
+  (R.sale || []).forEach(x => { const b = by[x[1]] || (by[x[1]] = { n: '', w: 0, wv: 0, m: 0, mv: 0, c: null, r: 0 }); b.m += x[2]; b.mv += x[3] || 0; if (x[0] >= wk) { b.w += x[2]; b.wv += x[3] || 0; } });
+  (R.count || []).forEach(x => { if (by[x[1]]) by[x[1]].c = x; });
+  const open = (R.reqs || []).filter(x => x[5] !== 'Dispatched'); open.forEach(x => { if (by[x[2]]) by[x[2]].r++; });
+  const ks = Object.keys(by).sort((a, b) => by[b].w - by[a].w);
+  page('RS stores', ks.length + ' stores · read only',
+    '<div class="kp"><div><small>Sold last 7 days</small><b>' + fmt(sum(ks.map(k => by[k].w))) + ' pcs</b><small>' + rs(sum(ks.map(k => by[k].wv))) + '</small></div><div><small>Open requirements</small><b>' + open.length + '</b><small>' + fmt(sum(open.map(x => x[4]))) + ' pcs</small></div></div>' +
+    '<div class="sec"><h3>By store</h3></div>' + ks.map(k => { const b = by[k]; return '<div class="row"><div class="m"><b>' + esc(k) + '</b><span class="xs mut">' + esc(b.n || '–') + (b.c ? ' · counted ' + dm(b.c[0]) + ': ' + fmt(b.c[2]) + ' pcs' : ' · no stock count yet') + '</span></div><div class="r"><b>' + fmt(b.w) + ' pcs</b><span class="xs mut">7 days · ' + fmt(b.m) + ' in 40</span>' + (b.r ? '<span class="tag amb">' + b.r + ' req.</span>' : '') + '</div></div>'; }).join('') +
+    '<div class="sec"><h3>Open requirements<small>' + open.length + '</small></h3></div>' + (open.length ? open.slice().reverse().slice(0, 60).map(x => '<div class="row"><div class="m"><b>' + esc(x[2]) + ' · ' + esc(x[3]) + '</b><span class="xs mut">' + esc(x[0]) + ' · ' + dm(x[1]) + (x[6] ? ' · ' + esc(x[6]) : '') + '</span></div><div class="r"><b>' + fmt(x[4]) + ' pcs</b><span class="tag ' + (x[5] === 'Raised' ? 'amb' : 'core') + '">' + esc(x[5]) + '</span></div></div>').join('') : '<p class="sm mut">None open.</p>') +
+    '<p class="xs mut" style="margin-top:12px">Sales, counts and requirements are entered in the Regency app (RS tab). Today: ' + dm(t) + '.</p>');
+}
