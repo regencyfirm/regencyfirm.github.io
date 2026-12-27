@@ -2,7 +2,7 @@
    Everything it shows is kept in the phone's own store (IndexedDB) and drawn from there first; the server (Sap.js in the Regency app)
    is asked in the background. Orders, visits, payment notes and money collected at the shop go into an outbox and are sent when the signal is back. */
 'use strict';
-const VER = '2026-12-28a';
+const VER = '2026-12-28b';
 const Q = new URLSearchParams(location.search);
 const API = Q.get('api') || 'https://script.google.com/macros/s/AKfycbwoCvLVjMpwo2BGd6uI_JyBPwTSpCSXsK3ePJZ4EWqN51uE-QhdabSFTRNRWLPjGd0Jbw/exec';
 const TEST = Q.has('test');
@@ -80,6 +80,8 @@ document.head.insertAdjacentHTML('beforeend', '<style>' + [
   '.toast{position:fixed;left:50%;bottom:140px;transform:translateX(-50%);background:var(--ink);color:#fff;border-radius:12px;padding:10px 14px;z-index:70;font-size:14px;max-width:92vw}',
   'table.t{width:100%;border-collapse:collapse;font-size:13px}table.t th{text-align:left;color:var(--mut);font-weight:600;border-bottom:1px solid var(--line);padding:5px 4px}table.t td{border-bottom:1px solid var(--line);padding:6px 4px}table.t .n{text-align:right}',
   '.more{display:block;width:100%;padding:12px;color:var(--navy);font-weight:700}',
+  '.vpc{border:1px solid var(--line);border-left:5px solid var(--navy);border-radius:14px;padding:4px 12px 6px;margin:0 0 12px;background:#fff}.vpr{display:flex;gap:10px;align-items:center;border-top:1px solid var(--line);padding:10px 0}.vpr:first-of-type{border-top:0}',
+  '.vpm{flex:1;min-width:0;text-align:left}.vpn{display:block;font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.vpk{flex:none;min-width:98px;min-height:44px;border:1.5px solid var(--navy);color:var(--navy);border-radius:12px;font-weight:700;font-size:14px;background:#fff}.vpk.on{border-color:var(--grn);color:var(--grn);background:var(--grng)}',
   '@media (min-width:700px){#app{max-width:760px}.tiles{grid-template-columns:repeat(6,1fr)}}'
 ].join('') + '</style>');
 
@@ -159,7 +161,7 @@ async function refresh(force) {
   if (!S.sess || S.busy || (document.hidden && !force)) return; S.busy = true; asOf();
   const u = S.sess.user;
   try {
-    const D = await call('api_sapLoad', S.zone || ''); D.got = Date.now(); S.D = D; S.sess.user = D.user; keep('sess', S.sess); bump();
+    const D = await call('api_sapLoad', S.zone || ''); D.got = Date.now(); planKeep(S.D, D); S.D = D; S.sess.user = D.user; keep('sess', S.sess); bump();
     if (D.user.zone || D.user.owner) { const k = await call('api_sapStock').catch(() => null); if (k && k.rows) { S.K = k; keep('K', k); } }
     if (!S.modalOpen) redraw();
   } catch (e) { if (e.srv) toast(e.message); } finally { S.busy = false; asOf(); }
@@ -233,16 +235,47 @@ function today() {
   const pr = L.filter(p => p[6] && p[6][0] === t), brk = s.brk || [], o90 = L.filter(p => p[4] > 90).sort((a, b) => b[3] - a[3]);
   const sug = L.filter(p => p[3] > 0 && (!p[8] || daysAgo(p[8][0]) > 30)).sort((a, b) => b[3] - a[3]).slice(0, 8);
   const pc = m.t ? Math.round(100 * m.o / m.t) : 0, myV = waiting('visit').length;
-  const body = '<div class="kp"><div><small>Ordered this month</small><b>' + fmt(m.o) + ' pcs</b>' + (m.t ? '<div class="meter"><i style="width:' + Math.min(100, pc) + '%"></i></div><small>' + pc + '% of ' + fmt(m.t) + ' target</small>' : '') + '</div>' +
+  const body = planBox(s, t) + '<div class="kp"><div><small>Ordered this month</small><b>' + fmt(m.o) + ' pcs</b>' + (m.t ? '<div class="meter"><i style="width:' + Math.min(100, pc) + '%"></i></div><small>' + pc + '% of ' + fmt(m.t) + ' target</small>' : '') + '</div>' +
     '<div><small>Billed this month</small><b>' + fmt(m.b) + ' pcs</b><small>Collected ' + rs(m.c) + '</small></div></div>' +
     '<div class="sec"><h3>Promises due today<small>' + pr.length + '</small></h3></div>' + (pr.length ? pr.map(p => prow(p, '<b>' + rs(p[6][1]) + '</b><span class="xs mut">promised</span>')).join('') : '<p class="sm mut">None today.</p>') +
     (brk.length ? '<div class="sec"><h3>Promises broken this week<small>' + brk.length + '</small></h3></div>' + brk.map(b => { const p = pty(b[0]) || [b[0], b[1], '', 0, 0]; return prow(p, '<b class="att">' + rs(b[3]) + '</b><span class="xs mut">' + dm(b[2]) + '</span>'); }).join('') : '') +
-    '<div class="sec"><h3>Visits to make<small>dues, no visit in 30 days</small></h3></div>' + (sug.length ? sug.map(p => prow(p, dueR(p), esc(p[2] || '') + (p[8] ? ' · last visit ' + dm(p[8][0]) : ' · no visit yet'))).join('') : '<p class="sm mut">All parties with dues were visited this month.</p>') +
+    (s.plan && s.plan.list && s.plan.list.length && t === todayIso() ? '' : '<div class="sec"><h3>Visits to make<small>dues, no visit in 30 days</small></h3></div>' + (sug.length ? sug.map(p => prow(p, dueR(p), esc(p[2] || '') + (p[8] ? ' · last visit ' + dm(p[8][0]) : ' · no visit yet'))).join('') : '<p class="sm mut">All parties with dues were visited this month.</p>')) +   // today's plan takes this list's place (Vp.js)
     (myV ? '<p class="xs mut">' + myV + ' visit note(s) on this phone waiting to send.</p>' : '') +
     '<div class="sec"><h3>Bills over 90 days<small>' + o90.length + ' parties</small></h3></div>' + (o90.length ? o90.slice(0, 15).map(p => prow(p, dueR(p))).join('') + (o90.length > 15 ? '<button type="button" class="more" id="t90">All ' + o90.length + ' in Parties ›</button>' : '') : '<p class="sm mut">None.</p>') +
     fcToday(L) + '<div class="sec"><h3>My orders</h3></div>' + ordersList();
   page('Today', (s.name || u.name) + (u.owner ? ' · zone ' + s.zone : ''), body);
-  wireRows(); if ($('t90')) $('t90').onclick = () => { S.pf = 'o90'; go('parties'); };
+  wireRows(); wirePlan(); if ($('t90')) $('t90').onclick = () => { S.pf = 'o90'; go('parties'); };
+}
+/* ---------------------------------------------------------------- today's visit plan (owner 27 Dec; Vp.js): set by Niraj, or suggested by the app.
+   'Visited' = a visit in the outbox with the phone's place (asked once by the phone; refused = saved without it). */
+const planOn = () => localStorage.getItem('rg_geo') !== 'no';
+function planKeep(a, b) {   // a tick made on this phone stays ticked when fresh data comes before the visit reached the server
+  const o = a && a.sales && a.sales.plan, n = b && b.sales && b.sales.plan; if (!o || !n || o.day !== n.day) return;
+  const t = {}; o.list.forEach(x => { if (x[4]) t[x[0]] = x; }); n.list.forEach(x => { if (!x[4] && t[x[0]]) { x[4] = 1; if (x[6] == null) x[6] = t[x[0]][6]; } });
+}
+function planBox(s, t) {
+  const P = s.plan; if (!P || !P.list || !P.list.length) return '';
+  if (t !== todayIso()) return '<div class="vpc"><p class="sm mut" style="margin:8px 0">Today\'s visit plan comes when the phone is online.</p></div>';
+  const L = P.list, done = L.filter(x => x[4]).length, dist = m => m == null ? '' : ' · ' + (m >= 1000 ? (m / 1000).toFixed(1) + ' km' : m + ' m') + ' from the shop';
+  return '<div class="sec" style="margin-top:4px"><h3>Today\'s visits<small>' + done + ' of ' + L.length + ' done' + (P.by ? ' · plan by ' + esc(P.by) : ' · suggested') + '</small></h3></div>' +
+    '<div class="vpc">' + L.map(x => '<div class="vpr"><button type="button" class="vpm" data-p="' + esc(x[0]) + '"><span class="vpn">' + esc(String(x[1]).split(' - ')[0]) + (x[3] ? ' <span class="tag red">On hold</span>' : '') + '</span><span class="xs mut">' + esc(x[2] || '') + dist(x[6]) + '</span></button>' +
+      '<button type="button" class="vpk' + (x[4] ? ' on' : '') + '" data-vk="' + esc(x[0]) + '"' + (x[4] ? ' disabled' : '') + '>' + (x[4] ? '✓ Visited' : 'Visited') + '</button></div>').join('') +
+    (planOn() ? '' : '<button type="button" class="lnk xs" id="vgeo" style="padding:8px 0">The place is not saved on this phone: turn it on</button>') + '</div>';
+}
+function geoNow() {
+  return new Promise(ok => { if (!navigator.geolocation || !planOn()) return ok(null);
+    navigator.geolocation.getCurrentPosition(p => ok([p.coords.latitude, p.coords.longitude]), e => { if (e && e.code === 1) try { localStorage.setItem('rg_geo', 'no'); } catch (x) { /* private mode */ } ok(null); },
+      { enableHighAccuracy: true, timeout: TEST ? 1500 : 10000, maximumAge: 60000 }); });
+}
+function wirePlan() {
+  const g = $('vgeo'); if (g) g.onclick = () => { try { localStorage.removeItem('rg_geo'); } catch (x) { /* private mode */ } today(); };
+  document.querySelectorAll('[data-vk]').forEach(b => b.onclick = async () => {
+    const L = (S.D.sales.plan || {}).list || [], x = L.find(y => y[0] === b.dataset.vk); if (!x || x[4]) return;
+    b.disabled = true; b.textContent = 'Saving…'; const at = await geoNow();
+    await queue('visit', { pid: pid('V'), c: x[0], note: '', plan: 1, lat: at ? at[0] : '', lng: at ? at[1] : '', d: todayIso() }, 'Visit · ' + String(x[1]).split(' - ')[0]);
+    x[4] = 1; const p = pty(x[0]); if (p) p[8] = [todayIso(), 'N', 'Visited (plan)']; bump(); buzz(20);
+    toast(at ? 'Visit saved with the place · sending' : 'Visit saved (no place) · sending'); if (S.tab === 'today' && !S.cur) today();
+  });
 }
 function fcToday(L) {   // money he collected that Pratham does not show yet (Mahesh ticks it off against the receipt)
   const R = L.map(p => [p, fcOf(p)]).filter(x => x[1].length); if (!R.length) return '';
@@ -379,6 +412,8 @@ async function flush() {
       await DB.del('outbox', it.pid); S.ob = S.ob.filter(x => x.pid !== it.pid);
       if (it.kind === 'order' && S.D && S.D.sales) { const o = it.o; S.D.sales.orders = S.D.sales.orders || []; if (!S.D.sales.orders.some(x => x[0] === r.no)) S.D.sales.orders.unshift([r.no, todayIso(), o.pc, o.party, 'Sent', r.pcs, ordMrp(o), r.hold ? 1 : 0]); bump();
         if (r.hold) notice('Order ' + r.no + ' is on hold', r.hold + ' Niraj or the owner will tell you.'); else toast('Order ' + r.no + ' sent ✓'); }
+      if (it.kind === 'visit' && it.x.plan && r && !r.again) { const L = ((S.D && S.D.sales && S.D.sales.plan) || {}).list || [], x = L.find(y => y[0] === it.x.c); if (x && r.m !== '' && r.m != null) { x[6] = r.m; bump(); }
+        if (r.set) toast('Shop\'s place saved for next time'); else if (r.m !== '' && r.m != null) toast('Visit sent ✓ · ' + r.m + ' m from the shop'); }
       if ((it.kind === 'cheque' || it.kind === 'collect') && !r.again) { const q = pty(it.x.c); if (q) { q[11] = (q[11] || []).concat([[it.x.d || todayIso(), it.x.mode, it.x.amount]]); bump(); } toast((it.kind === 'cheque' ? 'Cheque ' : it.x.mode + ' ') + rs(it.x.amount) + ' sent ✓'); }
     }
   } finally { flushing = false; pill(); if (S.tab === 'today' && !S.cur && !document.querySelector('.modal')) today(); }
