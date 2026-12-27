@@ -2,7 +2,7 @@
    Everything the phone needs is kept in its own store (IndexedDB): the fair stock, parties, last fair orders, targets, photos,
    the order being taken (saved on every tap) and the orders waiting to send (outbox). The server is the Regency app (Fap.js). */
 'use strict';
-const VER = '2026-12-26a';
+const VER = '2026-12-27a';
 const Q = new URLSearchParams(location.search);
 const API = Q.get('api') || 'https://script.google.com/macros/s/AKfycbwoCvLVjMpwo2BGd6uI_JyBPwTSpCSXsK3ePJZ4EWqN51uE-QhdabSFTRNRWLPjGd0Jbw/exec';
 const TEST = Q.has('test');   // short timers for the checks before go-live
@@ -63,7 +63,7 @@ document.head.insertAdjacentHTML('beforeend', '<style>' + [
   '.meter{height:8px;border-radius:4px;background:var(--band);overflow:hidden;margin-top:6px}.meter i{display:block;height:100%;background:var(--navy)}.meter.amb i{background:var(--amb)}.meter.grn i{background:var(--grn)}',
   '.hd{display:flex;gap:12px;align-items:center}.ph{width:84px;height:84px;border-radius:12px;object-fit:cover;background:var(--band);flex:none}.ph.s{width:44px;height:44px;border-radius:8px}',
   '.dz{font-size:26px;font-weight:700;letter-spacing:.02em}.tag{display:inline-block;border-radius:6px;padding:2px 7px;font-size:12px;font-weight:700;margin:4px 4px 0 0}',
-  '.tag.core{background:#ecebf8;color:var(--navy)}.tag.ao{background:var(--grng);color:var(--grn)}.tag.amb{background:var(--ambg);color:var(--amb)}.tag.red{background:#fdecec;color:var(--deep)}',
+  '.tag.rdy{background:var(--grng);color:var(--grn)}.tag.core{background:#ecebf8;color:var(--navy)}.tag.ao{background:var(--grng);color:var(--grn)}.tag.amb{background:var(--ambg);color:var(--amb)}.tag.red{background:#fdecec;color:var(--deep)}',
   '.set{margin:12px 0 10px}.tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}',
   '.tile{position:relative;border:2px solid var(--navy);border-radius:16px;min-height:96px;padding:8px 6px;display:flex;flex-direction:column;align-items:center;justify-content:center;user-select:none;-webkit-user-select:none;touch-action:manipulation;background:#fff}',
   '.tile .s{font-size:20px;font-weight:700;color:var(--navy)}.tile .s small{font-size:12px;color:var(--mut);font-weight:600;margin-left:4px}.tile .q{font-size:30px;font-weight:700;line-height:1.1;min-height:33px}.tile .l{font-size:12px;color:var(--mut)}',
@@ -276,10 +276,10 @@ function meterHtml(o, review) {
 }
 function lastHtml(o) {
   const L = (S.F.last || {})[o.code];
-  if (!L) return '<div class="band xs mut">' + (S.F.prev ? 'No order at the last fair (' + esc(S.F.prev) + ').' : 'No earlier fair in the app yet.') + '</div>';
+  if (!L) return '<div class="band xs mut">No order at an earlier fair in the app.</div>';
   const rsv = sum(L.lines.map(l => sum(l[2]) * mrpOf(l[0]))), G = {};
   L.lines.forEach(l => { const k = grpOf(l[0]) + ' · ' + (l[1] || '–'); G[k] = (G[k] || 0) + sum(l[2]); });
-  const head = 'Last fair order · ' + esc(S.F.prev) + ' · ' + esc(dmy(L.date)) + ' · <b>' + fmt(L.pcs) + '</b> pcs' + (rsv ? ' · ' + rs(rsv) : '');
+  const head = 'Last fair order · ' + esc(L.fair || S.F.prev) + ' · ' + esc(dmy(L.date)) + ' · <b>' + fmt(L.pcs) + '</b> pcs' + (rsv ? ' · ' + rs(rsv) : '');
   if (!o.lastOpen) return '<button type="button" class="band sm" id="olast" style="display:block;width:100%;text-align:left">' + head + ' <span class="lnk">▸</span></button>';
   return '<div class="band sm" id="olastbox"><button type="button" id="olast" style="display:block;width:100%;text-align:left;padding:0">' + head + ' <span class="lnk">▾</span></button>' +
     '<table class="t" style="margin-top:6px"><tbody>' + Object.keys(G).sort().map(k => '<tr><td>' + esc(k) + '</td><td class="n">' + fmt(G[k]) + '</td></tr>').join('') + '</tbody></table>' +
@@ -313,6 +313,7 @@ function design() {
   const last = lastFor(o.code, d), show = [0, 1, 2, 3, 4, 5, 6, 7, 8].filter(i => orig[i] > 0 || (set && set[i] > 0) || linePcs({ q: [l.q[i]], ex: [l.ex[i]], bo: [l.bo[i]] }));
   const idx = show.length ? show : [0, 1, 2, 3, 4, 5, 6, 7, 8];
   const tag = { core: '<span class="tag core">Core · extra booking allowed</span>', extra: '<span class="tag core">Extra order allowed</span>', ao: '<span class="tag ao">As order · no limit</span>', nf: '<span class="tag red">Not in this fair</span>', std: '' }[k];
+  const rdy = S.F && S.F.rdy && S.F.rdy[d] ? '<span class="tag rdy">Ready ' + fmt(S.F.rdy[d]) + ' pcs</span>' : '';   // owner 27 Dec: packed at Royalex, sell it first
   const tile = i => {
     const n = l.q[i] + l.ex[i] + l.bo[i], lf = L ? L[i] : null, out = k === 'std' || k === 'nf' ? (lf != null && lf <= 0) : false, exS = (k === 'core' || k === 'extra') && lf != null && lf <= 0, sub = isBottom(d) ? SZ[i] : '';
     return { cls: 'tile' + (n ? ' has' : '') + (out ? ' out' : '') + (exS || l.ex[i] ? ' ex' : ''), aria: lbl(d, i) + ', ' + n + ' booked', html: (l.bo[i] ? '<span class="bo">BO ' + l.bo[i] + '</span>' : '') +
@@ -327,7 +328,7 @@ function design() {
     $('oinf').innerHTML = info; return;
   }
   box.innerHTML = '<div class="card"><div class="hd"><img class="ph" id="oph" alt=""><div style="min-width:0"><div class="dz">' + esc(d) + '</div><div class="sm mut">' + esc(grpOf(d)) + ' · ' + esc(fit || '–') + (mrpOf(d) ? ' · ' + rs(mrpOf(d)) : '') + '</div>' +
-    '<div class="sm">' + (last ? 'Last fair: <b>' + sum(last.q) + '</b> pcs (' + ratioOf(last.q) + ')' + (last.via ? ' <span class="xs mut">same family: ' + esc(last.via) + '</span>' : '') : '<span class="mut">Last fair: none</span>') + '</div>' + tag + '</div></div>' +
+    '<div class="sm">' + (last ? 'Last fair: <b>' + sum(last.q) + '</b> pcs (' + ratioOf(last.q) + ')' + (last.via ? ' <span class="xs mut">same family: ' + esc(last.via) + '</span>' : '') : '<span class="mut">Last fair: none</span>') + '</div>' + rdy + tag + '</div></div>' +
     '<button type="button" class="btn ghost set" id="oset"' + (set ? '' : ' disabled') + '>+1 SET' + (set ? ' <span class="sm">(' + szTxt(d, set) + ')</span>' : '') + '</button>' +
     '<div class="tiles" id="otiles" data-key="' + esc(key) + '">' + idx.map(i => { const t = tile(i); return '<button type="button" class="' + t.cls + '" data-i="' + i + '" aria-label="' + t.aria + '">' + t.html + '</button>'; }).join('') +
     '</div><p class="sm" style="margin:10px 0 0" id="oinf">' + info + '</p></div>';
@@ -389,7 +390,7 @@ function typeBox() {
   modal('<h2>Type the design code</h2><input class="in" id="tq" autocomplete="off" autocapitalize="characters" style="margin-top:10px;text-transform:uppercase"><div id="tl" style="margin-top:8px"></div><div class="acts"><button type="button" class="btn ghost" data-n>Cancel</button><button type="button" class="btn" data-y>Open</button></div>',
     (m, close) => { const i = m.querySelector('#tq'), tl = m.querySelector('#tl'); i.focus();
       i.oninput = () => { const q = i.value.trim().toUpperCase(); const L = q.length < 2 ? [] : Object.keys(S.F.st).filter(d => d.includes(q)).slice(0, 6);
-        tl.innerHTML = L.map(d => '<button type="button" class="pk" data-d="' + esc(d) + '"><b>' + esc(d) + '</b> <span class="xs mut">' + esc(grpOf(d)) + ' · ' + esc(stOf(d)[1]) + '</span></button>').join('');
+        tl.innerHTML = L.map(d => '<button type="button" class="pk" data-d="' + esc(d) + '"><b>' + esc(d) + '</b> <span class="xs mut">' + esc(grpOf(d)) + ' · ' + esc(stOf(d)[1]) + '</span>' + (S.F.rdy && S.F.rdy[d] ? ' <span class="tag rdy">Ready ' + fmt(S.F.rdy[d]) + '</span>' : '') + '</button>').join('');
         tl.querySelectorAll('[data-d]').forEach(b => b.onclick = () => { close(); openDesign(b.dataset.d); }); };
       const go = () => { const v = i.value; close(); openDesign(v); };
       m.querySelector('[data-y]').onclick = go; i.onkeydown = e => { if (e.key === 'Enter') go(); }; m.querySelector('[data-n]').onclick = close; });
