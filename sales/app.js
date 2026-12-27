@@ -2,7 +2,7 @@
    Everything it shows is kept in the phone's own store (IndexedDB) and drawn from there first; the server (Sap.js in the Regency app)
    is asked in the background. Orders, visits, payment notes and money collected at the shop go into an outbox and are sent when the signal is back. */
 'use strict';
-const VER = '2026-12-28b';
+const VER = '2026-12-28c';
 const Q = new URLSearchParams(location.search);
 const API = Q.get('api') || 'https://script.google.com/macros/s/AKfycbwoCvLVjMpwo2BGd6uI_JyBPwTSpCSXsK3ePJZ4EWqN51uE-QhdabSFTRNRWLPjGd0Jbw/exec';
 const TEST = Q.has('test');
@@ -66,7 +66,7 @@ document.head.insertAdjacentHTML('beforeend', '<style>' + [
   '.row{display:flex;gap:10px;align-items:center;width:100%;text-align:left;border-bottom:1px solid var(--line);padding:11px 2px}.row .m{flex:1;min-width:0}.row .m b{display:block;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
   '.row .r{text-align:right;flex:none}.row .r b{display:block}.att{color:var(--deep);font-weight:700}.ok{color:var(--grn);font-weight:600}',
   '.asof{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:12px;color:var(--mut);margin:-2px 0 10px}',
-  '.kp{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px}.kp>div{background:var(--band);border-radius:12px;padding:10px}.kp small{display:block;color:var(--mut);font-size:12px}.kp b{font-size:17px}',
+  '.kp{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px}.kp>div{background:var(--band);border-radius:12px;padding:10px}.kp small{display:block;color:var(--mut);font-size:12px}.kp b{font-size:17px}.kp .kpw{grid-column:1/-1}',
   '.meter{height:6px;border-radius:3px;background:#e3e6ee;overflow:hidden;margin-top:6px}.meter i{display:block;height:100%;background:var(--navy)}',
   '.sec{display:flex;justify-content:space-between;align-items:baseline;margin:16px 0 4px}.sec h3 small{font-family:Montserrat,sans-serif;font-size:12px;color:var(--mut);font-weight:600;margin-left:6px}',
   '.ph{width:64px;height:64px;border-radius:10px;object-fit:cover;background:var(--band);flex:none}.ph.big{width:100%;height:auto;aspect-ratio:3/4;max-height:52vh;border-radius:14px}',
@@ -234,9 +234,11 @@ function today() {
   const t = D.today || todayIso(), L = P(), m = s.month || {};
   const pr = L.filter(p => p[6] && p[6][0] === t), brk = s.brk || [], o90 = L.filter(p => p[4] > 90).sort((a, b) => b[3] - a[3]);
   const sug = L.filter(p => p[3] > 0 && (!p[8] || daysAgo(p[8][0]) > 30)).sort((a, b) => b[3] - a[3]).slice(0, 8);
-  const pc = m.t ? Math.round(100 * m.o / m.t) : 0, myV = waiting('visit').length;
+  const pc = m.t ? Math.round(100 * m.o / m.t) : 0, cp = m.ct ? Math.round(100 * m.c / m.ct) : 0, myV = waiting('visit').length;
   const body = planBox(s, t) + '<div class="kp"><div><small>Ordered this month</small><b>' + fmt(m.o) + ' pcs</b>' + (m.t ? '<div class="meter"><i style="width:' + Math.min(100, pc) + '%"></i></div><small>' + pc + '% of ' + fmt(m.t) + ' target</small>' : '') + '</div>' +
-    '<div><small>Billed this month</small><b>' + fmt(m.b) + ' pcs</b><small>Collected ' + rs(m.c) + '</small></div></div>' +
+    '<div><small>Billed this month</small><b>' + fmt(m.b) + ' pcs</b></div>' +
+    '<div class="kpw"><small>Collected this month</small><b>' + rs(m.c) + '</b>' + (m.ct ? '<div class="meter"><i style="width:' + Math.min(100, cp) + '%"></i></div><small>' + cp + '% of ' + rs(m.ct) + ' collection target' + (m.cs ? ' (suggested)' : '') + '</small>' : '') +
+    (m.cf ? '<small>+ ' + rs(m.cf) + ' collected, not yet in Pratham</small>' : '') + '</div></div>' +   // owner 27 Dec (Ctg.js): collection target
     '<div class="sec"><h3>Promises due today<small>' + pr.length + '</small></h3></div>' + (pr.length ? pr.map(p => prow(p, '<b>' + rs(p[6][1]) + '</b><span class="xs mut">promised</span>')).join('') : '<p class="sm mut">None today.</p>') +
     (brk.length ? '<div class="sec"><h3>Promises broken this week<small>' + brk.length + '</small></h3></div>' + brk.map(b => { const p = pty(b[0]) || [b[0], b[1], '', 0, 0]; return prow(p, '<b class="att">' + rs(b[3]) + '</b><span class="xs mut">' + dm(b[2]) + '</span>'); }).join('') : '') +
     (s.plan && s.plan.list && s.plan.list.length && t === todayIso() ? '' : '<div class="sec"><h3>Visits to make<small>dues, no visit in 30 days</small></h3></div>' + (sug.length ? sug.map(p => prow(p, dueR(p), esc(p[2] || '') + (p[8] ? ' · last visit ' + dm(p[8][0]) : ' · no visit yet'))).join('') : '<p class="sm mut">All parties with dues were visited this month.</p>')) +   // today's plan takes this list's place (Vp.js)
