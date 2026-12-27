@@ -2,7 +2,7 @@
    Everything the phone needs is kept in its own store (IndexedDB): the fair stock, parties, last fair orders, targets, photos,
    the order being taken (saved on every tap) and the orders waiting to send (outbox). The server is the Regency app (Fap.js). */
 'use strict';
-const VER = '2026-12-27a';
+const VER = '2026-12-28a';
 const Q = new URLSearchParams(location.search);
 const API = Q.get('api') || 'https://script.google.com/macros/s/AKfycbwoCvLVjMpwo2BGd6uI_JyBPwTSpCSXsK3ePJZ4EWqN51uE-QhdabSFTRNRWLPjGd0Jbw/exec';
 const TEST = Q.has('test');   // short timers for the checks before go-live
@@ -224,7 +224,7 @@ function home() {
     '<button type="button" class="btn ghost" id="hload">' + (F ? 'Load again' : 'Load fair') + '</button></div>' +
     (u.ofc || u.see ? '<button type="button" class="btn ghost" id="hofc" style="margin-bottom:12px">Office: fair stock, phones, Pratham Excel</button>' : '') +
     '<div class="card"><h3>Orders on this phone</h3>' + (H.length ? '<table class="t" style="margin-top:6px"><tbody>' + H.map(h => '<tr><td><b>' + esc(h.party) + '</b>' + (h.test ? ' <span class="tag amb">Test</span>' : '') + '<div class="xs mut">' + esc(h.at) + '</div></td><td class="n">' + fmt(h.pcs) + ' pcs</td><td class="n">' +
-      (h.no ? '<span class="tag ao">No. ' + h.no + '</span>' : h.err ? '<span class="tag red">' + esc(h.err) + '</span>' : '<span class="tag amb">Waiting</span>') + '</td></tr>').join('') + '</tbody></table>' : '<p class="sm mut">None yet.</p>') + '</div></div>';
+      (h.no ? '<span class="tag ao">No. ' + h.no + '</span>' + (h.hold ? '<div class="xs" style="color:var(--deep);font-weight:700">On hold: waits for Niraj</div>' : '') : h.err ? '<span class="tag red">' + esc(h.err) + '</span>' : '<span class="tag amb">Waiting</span>') + '</td></tr>').join('') + '</tbody></table>' : '<p class="sm mut">None yet.</p>') + '</div></div>';
   pill();
   if ($('hnew')) $('hnew').onclick = partyPick;
   $('hload').onclick = () => loadFair($('hfair') ? $('hfair').value : (F ? F.fair.name : ''));
@@ -478,7 +478,8 @@ async function flush() {
       if (r && r.error) { if (h) h.err = r.error; it.err = r.error; await DB.put('outbox', it.pid, it); continue; }
       await DB.del('outbox', it.pid); S.ob = S.ob.filter(x => x.pid !== it.pid);
       S.recent.push({ t: Date.now(), code: it.o.code, pcs: it.o.test ? 0 : sum(it.o.lines.map(l => sum(l[2]))), lines: it.o.test ? [] : it.o.lines }); DB.put('kv', 'recent', S.recent);
-      if (h) { h.no = r.no; delete h.err; }
+      if (h) { h.no = r.no; h.hold = r.hold || ''; delete h.err; }
+      if (r.hold) toast('Order ' + r.no + ' saved · on hold: waits for Niraj or the owner');   // Hold supply v2 (owner 27 Dec): the party is on hold
     }
     await DB.put('kv', 'hist', S.hist);
   } finally { flushing = false; pill(); if (S.view === 'home') home(); }

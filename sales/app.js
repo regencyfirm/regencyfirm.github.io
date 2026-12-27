@@ -1,8 +1,8 @@
 /* Regency Sales (owner 26-27 Dec: 'as fast as possible', one app, the sign-in decides what shows): the salesman's phone app.
    Everything it shows is kept in the phone's own store (IndexedDB) and drawn from there first; the server (Sap.js in the Regency app)
-   is asked in the background. Orders, visits and payment notes go into an outbox and are sent when the signal is back. */
+   is asked in the background. Orders, visits, payment notes and money collected at the shop go into an outbox and are sent when the signal is back. */
 'use strict';
-const VER = '2026-12-27a';
+const VER = '2026-12-28a';
 const Q = new URLSearchParams(location.search);
 const API = Q.get('api') || 'https://script.google.com/macros/s/AKfycbwoCvLVjMpwo2BGd6uI_JyBPwTSpCSXsK3ePJZ4EWqN51uE-QhdabSFTRNRWLPjGd0Jbw/exec';
 const TEST = Q.has('test');
@@ -126,7 +126,9 @@ function askNum(title, val) {
 }
 
 /* ---------------------------------------------------------------- data helpers */
-const P = () => (S.D && S.D.sales && S.D.sales.parties) || [];   // [code, name, town, due, oldest days, bills, promise, kept %, last visit, disc %, last receipt]
+const P = () => (S.D && S.D.sales && S.D.sales.parties) || [];   // [code, name, town, due, oldest days, bills, promise, kept %, last visit, disc %, last receipt, collected not yet in Pratham [[date, mode, Rs]]]
+// collected at the shop and not yet in Pratham: the server's list + what is still on this phone waiting to send (owner 27 Dec)
+const fcOf = p => ((p && p[11]) || []).concat(S.ob.filter(x => (x.kind === 'cheque' || x.kind === 'collect') && x.x.c === p[0]).map(x => [x.x.d || todayIso(), x.x.mode, x.x.amount, 1]));
 const pty = c => P().find(p => p[0] === c);
 const K = () => (S.K && S.K.rows) || [];   // [design, category, product, pattern, fit, MRP, photo, family, core, dealer price, sizes]
 const des = d => K().find(r => r[0] === d);
@@ -238,13 +240,18 @@ function today() {
     '<div class="sec"><h3>Visits to make<small>dues, no visit in 30 days</small></h3></div>' + (sug.length ? sug.map(p => prow(p, dueR(p), esc(p[2] || '') + (p[8] ? ' · last visit ' + dm(p[8][0]) : ' · no visit yet'))).join('') : '<p class="sm mut">All parties with dues were visited this month.</p>') +
     (myV ? '<p class="xs mut">' + myV + ' visit note(s) on this phone waiting to send.</p>' : '') +
     '<div class="sec"><h3>Bills over 90 days<small>' + o90.length + ' parties</small></h3></div>' + (o90.length ? o90.slice(0, 15).map(p => prow(p, dueR(p))).join('') + (o90.length > 15 ? '<button type="button" class="more" id="t90">All ' + o90.length + ' in Parties ›</button>' : '') : '<p class="sm mut">None.</p>') +
-    '<div class="sec"><h3>My orders</h3></div>' + ordersList();
+    fcToday(L) + '<div class="sec"><h3>My orders</h3></div>' + ordersList();
   page('Today', (s.name || u.name) + (u.owner ? ' · zone ' + s.zone : ''), body);
   wireRows(); if ($('t90')) $('t90').onclick = () => { S.pf = 'o90'; go('parties'); };
 }
+function fcToday(L) {   // money he collected that Pratham does not show yet (Mahesh ticks it off against the receipt)
+  const R = L.map(p => [p, fcOf(p)]).filter(x => x[1].length); if (!R.length) return '';
+  const tot = sum([].concat(...R.map(x => x[1].map(y => y[2]))));
+  return '<div class="sec"><h3>Collected, not yet in Pratham<small>' + rs(tot) + '</small></h3></div>' + R.map(x => prow(x[0], '<b>' + rs(sum(x[1].map(y => y[2]))) + '</b><span class="xs ' + (x[1].some(y => daysAgo(y[0]) > 2) ? 'att' : 'mut') + '">' + x[1].map(y => y[1]).join(', ') + '</span>', x[1].map(y => dm(y[0]) + (y[3] ? ' · on this phone' : '')).join(' · '))).join('');
+}
 function ordersList() {
   const w = waiting('order').map(x => '<div class="row"><div class="m"><b>' + esc(x.o.party) + '</b><span class="xs mut">' + esc(x.at) + '</span></div><div class="r"><b>' + fmt(ordPcs(x.o)) + ' pcs</b><span class="tag ' + (x.err ? 'red' : 'amb') + '">' + (x.err ? 'Refused' : 'Waiting') + '</span></div></div>');
-  const O = ((S.D.sales || {}).orders || []).slice(0, 10).map(o => '<div class="row"><div class="m"><b>' + esc(o[3]) + '</b><span class="xs mut">' + esc(o[0]) + ' · ' + dm(o[1]) + '</span></div><div class="r"><b>' + fmt(o[5]) + ' pcs</b><span class="tag ' + (/accept|billed/i.test(o[4]) ? 'grn' : 'core') + '">' + esc(o[4]) + '</span></div></div>');
+  const O = ((S.D.sales || {}).orders || []).slice(0, 10).map(o => '<div class="row"><div class="m"><b>' + esc(o[3]) + '</b><span class="xs mut">' + esc(o[0]) + ' · ' + dm(o[1]) + '</span></div><div class="r"><b>' + fmt(o[5]) + ' pcs</b>' + (o[7] ? '<span class="tag red">On hold</span>' : '<span class="tag ' + (/accept|billed/i.test(o[4]) ? 'grn' : 'core') + '">' + esc(o[4]) + '</span>') + '</div></div>');
   return w.concat(O).join('') || '<p class="sm mut">No orders yet.</p>';
 }
 function wireRows(root) { (root || document).querySelectorAll('[data-p]').forEach(b => b.onclick = () => party(b.dataset.p)); }
@@ -278,7 +285,9 @@ async function party(code, noFetch) {
       kp('Last paid', p[10] ? rs(p[10][1]) : x && x.last ? rs(x.last.amt) : '–', p[10] ? dm(p[10][0]) : x && x.last ? dm(x.last.date) : 'no receipt yet') +
       kp('Promises kept', p[7] != null ? p[7] + '%' : '–', p[6] ? 'next: ' + rs(p[6][1]) + ' on ' + dm(p[6][0]) : '', p[7] != null && p[7] < 50) +
       kp('Pays in', x && x.avgPd != null ? x.avgPd + ' days' : '–', 'on average' + (p[9] ? ' · ' + p[9] + '% in bill' : ''), x && x.avgPd > 90) + '</div>' +
+      (fcOf(p).length ? '<div class="band sm"><b>' + rs(sum(fcOf(p).map(y => y[2]))) + ' collected, not yet in Pratham</b> · ' + fcOf(p).map(y => esc(y[1]) + ' ' + rs(y[2]) + ' ' + dm(y[0]) + (y[3] ? ' (on this phone)' : '')).join(' · ') + '</div>' : '') +
       '<div class="acts"><button type="button" class="btn" id="yo">Take order</button><button type="button" class="btn ghost" id="yv">Record visit</button></div>' +
+      '<button type="button" class="btn ghost" id="yc" style="margin-bottom:12px">Collect payment</button>' +
       (u.follow ? '<button type="button" class="btn ghost" id="yn" style="margin-bottom:12px">Payment note / promise</button>' : '') +
       (p[8] ? '<div class="band sm">Last visit ' + dm(p[8][0]) + (p[8][2] ? ' · ' + esc(p[8][2]) : '') + '</div>' : '') +
       '<div class="sec"><h3>Unpaid bills<small>' + (x ? x.open.length : bills.length) + '</small></h3></div>' + (bills.length ? '<table class="t"><thead><tr><th>Bill</th><th>Date</th><th class="n">Balance</th><th class="n">Days</th></tr></thead><tbody>' +
@@ -286,7 +295,7 @@ async function party(code, noFetch) {
       (x && x.months && x.months.length ? '<div class="sec"><h3>Sale this year<small>v last year</small></h3></div><table class="t"><tbody>' + x.months.map(m => '<tr><td>' + esc(m[0]) + '</td><td class="n">' + rs(m[1]) + '</td><td class="n mut">' + rs(m[2]) + '</td></tr>').join('') + '</tbody></table>' : '') +
       (x ? '' : '<p class="xs mut" style="margin-top:10px">' + (S.net ? 'Bringing the full party sheet…' : 'Full party sheet when online.') + '</p>'),
       '', '<button type="button" class="lnk" id="yb" aria-label="Back">‹</button>');
-    $('yb').onclick = () => go(from); $('yo').onclick = () => startOrder(p[0]); $('yv').onclick = () => visitBox(p); if ($('yn')) $('yn').onclick = () => noteBox(p);
+    $('yb').onclick = () => go(from); $('yo').onclick = () => startOrder(p[0]); $('yv').onclick = () => visitBox(p); $('yc').onclick = () => collectBox(p); if ($('yn')) $('yn').onclick = () => noteBox(p);
   };
   const kx = 'pty' + code, have = await DB.get('kv', kx).catch(() => null); draw(have); if (noFetch) return; window.scrollTo(0, 0);
   try { const x = await call('api_sapParty', code); keep(kx, x); if ($('yb') && S.cur && S.cur.c === code) draw(x); } catch (e) { if (e.srv && $('yb')) toast(e.message); }
@@ -331,19 +340,46 @@ function noteBox(p) {
       if (date) { p[6] = [date, amount]; bump(); } buzz(20); toast('Saved on this phone · sending'); redrawParty(p[0]); };
   });
 }
+function collectBox(p) {   // owner 27 Dec: cash / UPI with a photo of the receipt or UPI screen, or a cheque with its photo (Alisha confirms it at the office)
+  let kind = 'Cash', b64 = ''; const t = todayIso();
+  modal('<h2>Collect payment · ' + esc(String(p[1]).split(' - ')[0]) + '</h2><div class="chips" style="margin-top:8px">' + ['Cash', 'UPI', 'Cheque'].map((k, i) => '<button type="button" class="chip" data-k="' + k + '" aria-pressed="' + !i + '">' + k + '</button>').join('') + '</div>' +
+    '<label class="xs mut">Amount ₹<input class="in" id="ca" type="number" inputmode="decimal" min="1"></label>' +
+    '<div id="cq" hidden><label class="xs mut">Cheque no.<input class="in" id="cn" inputmode="numeric"></label><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><label class="xs mut">Bank<input class="in" id="cb"></label><label class="xs mut">Cheque date<input class="in" id="cd" type="date" value="' + t + '"></label></div></div>' +
+    '<label class="btn ghost" style="margin-top:10px">📷 <span id="cpl">Photo of the receipt</span><input type="file" id="cf" accept="image/*" capture="environment" hidden></label><p class="xs mut" id="cps">The photo is needed.</p>' +
+    '<p class="xs mut">Shows on the party as collected until Pratham has the receipt.</p><div class="acts"><button type="button" class="btn ghost" data-n>Cancel</button><button type="button" class="btn" data-y>Save</button></div>',
+  (m, close) => {
+    m.querySelectorAll('[data-k]').forEach(b => b.onclick = () => { kind = b.dataset.k; m.querySelectorAll('[data-k]').forEach(x => x.setAttribute('aria-pressed', x === b)); m.querySelector('#cq').hidden = kind !== 'Cheque';
+      m.querySelector('#cpl').textContent = kind === 'Cheque' ? 'Photo of the cheque' : kind === 'UPI' ? 'Photo of the UPI screen' : 'Photo of the receipt'; });
+    m.querySelector('#cf').onchange = async e => { const f = e.target.files[0]; if (!f) return; m.querySelector('#cps').textContent = 'Reading the photo…';
+      try { b64 = await shrink(f); m.querySelector('#cps').textContent = 'Photo added ✓'; } catch (er) { m.querySelector('#cps').textContent = er.message; } };
+    m.querySelector('[data-n]').onclick = close;
+    m.querySelector('[data-y]').onclick = async () => {
+      const amount = Number(m.querySelector('#ca').value) || 0, no = m.querySelector('#cn').value.trim(), bank = m.querySelector('#cb').value.trim(), date = m.querySelector('#cd').value;
+      if (!(amount > 0)) return toast('Give the amount.'); if (!b64) return toast('Take the photo first.'); if (kind === 'Cheque' && (!no || !bank || !date)) return toast('Give the cheque no., bank and date.');
+      close(); const short = String(p[1]).split(' - ')[0];
+      if (kind === 'Cheque') await queue('cheque', { pid: pid('C'), c: p[0], mode: 'Cheque', amount: amount, no: no, bank: bank, date: date, d: t, b64: b64 }, 'Cheque ' + rs(amount) + ' · ' + short);
+      else await queue('collect', { pid: pid('K'), c: p[0], mode: kind, amount: amount, date: t, d: t, b64: b64 }, kind + ' ' + rs(amount) + ' · ' + short);
+      buzz(20); toast(kind === 'Cheque' ? 'Cheque saved on this phone · hand it in at the office' : 'Saved on this phone · sending'); redrawParty(p[0]);
+    };
+    m.querySelector('#ca').focus();
+  });
+}
+function notice(title, text) { return ask(title, text, 'OK', 'Close'); }
 function redrawParty(c) { if ($('yb') && S.cur && S.cur.c === c) party(c, true); }
 
 let flushing = false;
 async function flush() {
   if (flushing || !S.sess || !S.ob.length) return; flushing = true;
-  const FN = { order: 'api_sapOrder', visit: 'api_sapVisit', note: 'api_sapNote' };
+  const FN = { order: 'api_sapOrder', visit: 'api_sapVisit', note: 'api_sapNote', cheque: 'api_sapCheque', collect: 'api_sapCollect' };
   try {
     for (const it of S.ob.slice()) {
       const args = it.kind === 'note' ? [it.x] : [it.x, it.zone];
       let r; try { r = await call(FN[it.kind], ...args); } catch (e) { if (!e.srv) break; r = { error: e.message }; }
       if (r && r.error) { it.err = r.error; await DB.put('outbox', it.pid, it); continue; }
       await DB.del('outbox', it.pid); S.ob = S.ob.filter(x => x.pid !== it.pid);
-      if (it.kind === 'order' && S.D && S.D.sales) { const o = it.o; S.D.sales.orders = S.D.sales.orders || []; if (!S.D.sales.orders.some(x => x[0] === r.no)) S.D.sales.orders.unshift([r.no, todayIso(), o.pc, o.party, 'Sent', r.pcs, ordMrp(o)]); bump(); toast('Order ' + r.no + ' sent ✓'); }
+      if (it.kind === 'order' && S.D && S.D.sales) { const o = it.o; S.D.sales.orders = S.D.sales.orders || []; if (!S.D.sales.orders.some(x => x[0] === r.no)) S.D.sales.orders.unshift([r.no, todayIso(), o.pc, o.party, 'Sent', r.pcs, ordMrp(o), r.hold ? 1 : 0]); bump();
+        if (r.hold) notice('Order ' + r.no + ' is on hold', r.hold + ' Niraj or the owner will tell you.'); else toast('Order ' + r.no + ' sent ✓'); }
+      if ((it.kind === 'cheque' || it.kind === 'collect') && !r.again) { const q = pty(it.x.c); if (q) { q[11] = (q[11] || []).concat([[it.x.d || todayIso(), it.x.mode, it.x.amount]]); bump(); } toast((it.kind === 'cheque' ? 'Cheque ' : it.x.mode + ' ') + rs(it.x.amount) + ' sent ✓'); }
     }
   } finally { flushing = false; pill(); if (S.tab === 'today' && !S.cur && !document.querySelector('.modal')) today(); }
 }
