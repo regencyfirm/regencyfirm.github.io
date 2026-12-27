@@ -2,7 +2,7 @@
    Everything it shows is kept in the phone's own store (IndexedDB) and drawn from there first; the server (Sap.js in the Regency app)
    is asked in the background. Orders, visits, payment notes and money collected at the shop go into an outbox and are sent when the signal is back. */
 'use strict';
-const VER = '2026-12-28c';
+const VER = '2026-12-28d';
 const Q = new URLSearchParams(location.search);
 const API = Q.get('api') || 'https://script.google.com/macros/s/AKfycbwoCvLVjMpwo2BGd6uI_JyBPwTSpCSXsK3ePJZ4EWqN51uE-QhdabSFTRNRWLPjGd0Jbw/exec';
 const TEST = Q.has('test');
@@ -82,6 +82,8 @@ document.head.insertAdjacentHTML('beforeend', '<style>' + [
   '.more{display:block;width:100%;padding:12px;color:var(--navy);font-weight:700}',
   '.vpc{border:1px solid var(--line);border-left:5px solid var(--navy);border-radius:14px;padding:4px 12px 6px;margin:0 0 12px;background:#fff}.vpr{display:flex;gap:10px;align-items:center;border-top:1px solid var(--line);padding:10px 0}.vpr:first-of-type{border-top:0}',
   '.vpm{flex:1;min-width:0;text-align:left}.vpn{display:block;font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.vpk{flex:none;min-width:98px;min-height:44px;border:1.5px solid var(--navy);color:var(--navy);border-radius:12px;font-weight:700;font-size:14px;background:#fff}.vpk.on{border-color:var(--grn);color:var(--grn);background:var(--grng)}',
+  '.rtl{display:flex;gap:8px;align-items:center;border-bottom:1px solid var(--line);padding:8px 0}.rtl .m{flex:1;min-width:0;font-size:14px}.rtn{width:78px;border:1.5px solid var(--grey);border-radius:10px;padding:10px 6px;text-align:center;font-size:16px}',
+  '.rtb{display:block;width:100%;text-align:left;border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:0 0 6px;font-size:13px;background:#fff}.rtb[aria-pressed=true]{border-color:var(--navy);background:#f1f0fb}',
   '@media (min-width:700px){#app{max-width:760px}.tiles{grid-template-columns:repeat(6,1fr)}}'
 ].join('') + '</style>');
 
@@ -244,7 +246,7 @@ function today() {
     (s.plan && s.plan.list && s.plan.list.length && t === todayIso() ? '' : '<div class="sec"><h3>Visits to make<small>dues, no visit in 30 days</small></h3></div>' + (sug.length ? sug.map(p => prow(p, dueR(p), esc(p[2] || '') + (p[8] ? ' · last visit ' + dm(p[8][0]) : ' · no visit yet'))).join('') : '<p class="sm mut">All parties with dues were visited this month.</p>')) +   // today's plan takes this list's place (Vp.js)
     (myV ? '<p class="xs mut">' + myV + ' visit note(s) on this phone waiting to send.</p>' : '') +
     '<div class="sec"><h3>Bills over 90 days<small>' + o90.length + ' parties</small></h3></div>' + (o90.length ? o90.slice(0, 15).map(p => prow(p, dueR(p))).join('') + (o90.length > 15 ? '<button type="button" class="more" id="t90">All ' + o90.length + ' in Parties ›</button>' : '') : '<p class="sm mut">None.</p>') +
-    fcToday(L) + '<div class="sec"><h3>My orders</h3></div>' + ordersList();
+    fcToday(L) + rtToday(t) + '<div class="sec"><h3>My orders</h3></div>' + ordersList();
   page('Today', (s.name || u.name) + (u.owner ? ' · zone ' + s.zone : ''), body);
   wireRows(); wirePlan(); if ($('t90')) $('t90').onclick = () => { S.pf = 'o90'; go('parties'); };
 }
@@ -323,6 +325,7 @@ async function party(code, noFetch) {
       (fcOf(p).length ? '<div class="band sm"><b>' + rs(sum(fcOf(p).map(y => y[2]))) + ' collected, not yet in Pratham</b> · ' + fcOf(p).map(y => esc(y[1]) + ' ' + rs(y[2]) + ' ' + dm(y[0]) + (y[3] ? ' (on this phone)' : '')).join(' · ') + '</div>' : '') +
       '<div class="acts"><button type="button" class="btn" id="yo">Take order</button><button type="button" class="btn ghost" id="yv">Record visit</button></div>' +
       '<button type="button" class="btn ghost" id="yc" style="margin-bottom:12px">Collect payment</button>' +
+      (rtOn() ? '<button type="button" class="btn ghost" id="yr" style="margin-bottom:12px">Ask for a return</button>' + rtRows(rtMine().filter(q => q[2] === p[0]), 'Returns asked', p[0]) : '') +
       (u.follow ? '<button type="button" class="btn ghost" id="yn" style="margin-bottom:12px">Payment note / promise</button>' : '') +
       (p[8] ? '<div class="band sm">Last visit ' + dm(p[8][0]) + (p[8][2] ? ' · ' + esc(p[8][2]) : '') + '</div>' : '') +
       '<div class="sec"><h3>Unpaid bills<small>' + (x ? x.open.length : bills.length) + '</small></h3></div>' + (bills.length ? '<table class="t"><thead><tr><th>Bill</th><th>Date</th><th class="n">Balance</th><th class="n">Days</th></tr></thead><tbody>' +
@@ -330,7 +333,7 @@ async function party(code, noFetch) {
       (x && x.months && x.months.length ? '<div class="sec"><h3>Sale this year<small>v last year</small></h3></div><table class="t"><tbody>' + x.months.map(m => '<tr><td>' + esc(m[0]) + '</td><td class="n">' + rs(m[1]) + '</td><td class="n mut">' + rs(m[2]) + '</td></tr>').join('') + '</tbody></table>' : '') +
       (x ? '' : '<p class="xs mut" style="margin-top:10px">' + (S.net ? 'Bringing the full party sheet…' : 'Full party sheet when online.') + '</p>'),
       '', '<button type="button" class="lnk" id="yb" aria-label="Back">‹</button>');
-    $('yb').onclick = () => go(from); $('yo').onclick = () => startOrder(p[0]); $('yv').onclick = () => visitBox(p); $('yc').onclick = () => collectBox(p); if ($('yn')) $('yn').onclick = () => noteBox(p);
+    $('yb').onclick = () => go(from); $('yo').onclick = () => startOrder(p[0]); $('yv').onclick = () => visitBox(p); $('yc').onclick = () => collectBox(p); if ($('yr')) $('yr').onclick = () => returnBox(p); if ($('yn')) $('yn').onclick = () => noteBox(p);
   };
   const kx = 'pty' + code, have = await DB.get('kv', kx).catch(() => null); draw(have); if (noFetch) return; window.scrollTo(0, 0);
   try { const x = await call('api_sapParty', code); keep(kx, x); if ($('yb') && S.cur && S.cur.c === code) draw(x); } catch (e) { if (e.srv && $('yb')) toast(e.message); }
@@ -399,16 +402,70 @@ function collectBox(p) {   // owner 27 Dec: cash / UPI with a photo of the recei
     m.querySelector('#ca').focus();
   });
 }
+/* ---------------------------------------------------------------- party returns (owner 27 Dec): he asks, Niraj approves (over 5% of the party's sale this year the owner
+   too), the warehouse takes in only what is approved. Sent through the outbox like orders; his requests show where each one is. */
+const RT_ST = { Asked: ['Waiting for Niraj', 'amb'], 'Niraj OK': ['Waiting for the owner', 'amb'], Approved: ['Approved: send it back', 'grn'], Arrived: ['Received', 'core'], Rejected: ['Not approved', 'red'], Withdrawn: ['Taken back', 'core'] };
+const rtOn = () => !!(S.D && S.D.sales && S.D.sales.rtn);
+const rtMine = () => (rtOn() && S.D.sales.rtn.req) || [];
+function rtRows(Q, title, code) {   // [id, asked at, code, party, pcs, status, reject note, why, arrived pcs] + requests still on this phone
+  const w = waiting('ret').filter(x => !code || x.x.code === code).map(x => '<div class="row"><div class="m"><b>' + esc(x.x.party) + '</b><span class="xs mut">' + fmt(x.x.pcs) + ' pcs · ' + esc(x.x.why) + '</span></div><div class="r"><span class="tag ' + (x.err ? 'red' : 'amb') + '">' + (x.err ? 'Refused: ' + esc(x.err) : 'On this phone') + '</span></div></div>');
+  const R = Q.map(q => { const st = RT_ST[q[5]] || [q[5], 'core'], d = q[5] === 'Arrived' && q[8] !== q[4] ? ' · ' + fmt(q[8]) + ' came' : '';
+    return '<div class="row"><div class="m"><b>' + esc(String(q[3]).split(' - ')[0]) + '</b><span class="xs mut">' + fmt(q[4]) + ' pcs · ' + esc(q[7]) + ' · ' + esc(q[0]) + ' · ' + dm(q[1]) + d + '</span>' + (q[5] === 'Rejected' && q[6] ? '<span class="xs att">' + esc(q[6]) + '</span>' : '') + '</div><div class="r"><span class="tag ' + st[1] + '">' + esc(st[0]) + '</span></div></div>'; });
+  if (!w.length && !R.length) return '';
+  return '<div class="sec"><h3>' + esc(title) + '<small>' + (w.length + R.length) + '</small></h3></div>' + w.concat(R).join('');
+}
+function rtToday(t) {   // open ones, and those decided in the last 7 days
+  if (!rtOn()) return ''; const lo = new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10);
+  return rtRows(rtMine().filter(q => /^(Asked|Niraj OK|Approved)$/.test(q[5]) || String(q[1]).slice(0, 10) >= lo).slice(0, 12), 'My return requests');
+}
+function returnBox(p) {
+  const R = S.D.sales.rtn, L = [], B = { rows: null }; let why = '', b64 = '';
+  const pcsOf = () => L.reduce((a, x) => a + (+x.n || 0), 0);
+  modal('<h2>Return · ' + esc(String(p[1]).split(' - ')[0]) + '</h2><p class="mut sm">Niraj approves it (over 5% of the party\'s sale this year the owner too). Tell the party to send it only once it shows Approved.</p>' +
+    '<label class="xs mut">Pieces coming back<input class="in" id="rp" type="number" inputmode="numeric" min="1"></label>' +
+    '<div class="sec"><h3>Designs<small>optional</small></h3></div><div id="rl"></div>' +
+    '<div style="display:grid;grid-template-columns:1fr 90px;gap:8px"><input class="in" id="rd" placeholder="Design no." autocomplete="off"><input class="in" id="rn" type="number" inputmode="numeric" min="1" placeholder="Pcs"></div>' +
+    '<div class="acts" style="margin:8px 0"><button type="button" class="btn ghost sm" id="ra">Add design</button><button type="button" class="btn ghost sm" id="rb">From this year\'s bills</button></div><div id="rbl"></div>' +
+    (R.free ? '<label class="xs mut">Why it is coming back<input class="in" id="rw"></label>' : '<div class="sec"><h3>Why</h3></div><div class="chips" style="flex-wrap:wrap">' + (R.why || []).map(w => '<button type="button" class="chip" data-w="' + esc(w) + '" aria-pressed="false">' + esc(w) + '</button>').join('') + '</div>') +
+    '<label class="xs mut">Note<input class="in" id="ro" placeholder="Needed for Other"></label>' +
+    '<label class="btn ghost" style="margin-top:10px">📷 Add a photo<input type="file" id="rf" accept="image/*" capture="environment" hidden></label><p class="xs mut" id="rfs">A photo is optional.</p>' +
+    '<div class="acts"><button type="button" class="btn ghost" data-n>Cancel</button><button type="button" class="btn" data-y>Send for approval</button></div>',
+  (m, close) => {
+    const q = s => m.querySelector(s), key = g => g[0] + '|' + g[2] + '|' + g[3];
+    const draw = () => { q('#rl').innerHTML = L.map((x, i) => '<div class="rtl"><span class="m"><b>' + esc(x.d || (x.p + ' ' + x.f)) + '</b>' + (x.b ? ' <span class="xs mut">' + esc(x.b) + '</span>' : '') + '</span><input class="rtn" type="number" inputmode="numeric" min="1" data-i="' + i + '" value="' + x.n + '" aria-label="Pieces"><button type="button" class="lnk" data-x="' + i + '" aria-label="Remove">✕</button></div>').join('');
+      if (L.length) { q('#rp').value = pcsOf(); q('#rp').readOnly = true; } else q('#rp').readOnly = false;
+      m.querySelectorAll('[data-g]').forEach(b => b.setAttribute('aria-pressed', L.some(x => x.k === b.dataset.g))); };
+    m.addEventListener('input', e => { const i = e.target.dataset.i; if (i != null) { L[+i].n = Math.max(0, Math.round(+e.target.value || 0)); q('#rp').value = pcsOf(); } });
+    m.addEventListener('click', e => { const x = e.target.closest('[data-x]'); if (x) { L.splice(+x.dataset.x, 1); draw(); }
+      const g = e.target.closest('[data-g]'); if (g && B.rows) { const r = B.rows.find(y => key(y) === g.dataset.g), k = L.findIndex(y => y.k === g.dataset.g); if (k >= 0) L.splice(k, 1); else L.push({ k: key(r), b: r[0], p: r[2], f: r[3], n: r[4], r: r[5] }); draw(); }
+      const w = e.target.closest('[data-w]'); if (w) { why = w.dataset.w; m.querySelectorAll('[data-w]').forEach(y => y.setAttribute('aria-pressed', y === w)); } });
+    q('#ra').onclick = () => { const d = q('#rd').value.trim().toUpperCase(), n = Math.round(+q('#rn').value || 0); if (!d || n <= 0) return toast('Type the design no. and its pieces.'); L.push({ d: d, n: n }); q('#rd').value = ''; q('#rn').value = ''; draw(); };
+    q('#rb').onclick = async () => { if (!S.net) return toast('The bills need the internet. Type the designs or just the pieces.'); q('#rbl').innerHTML = '<p class="xs mut">Reading this year\'s bills…</p>';
+      try { const r = await call('api_sapRtnBills', p[0]); if (r && r.error) throw new Error(r.error); B.rows = r.rows || [];
+        q('#rbl').innerHTML = B.rows.length ? '<p class="xs mut">' + esc(r.fy) + ': tap a line to take it back; change its pieces above.</p>' + B.rows.map(g => '<button type="button" class="rtb" data-g="' + esc(key(g)) + '" aria-pressed="false"><b>' + esc(g[2] + ' ' + g[3]) + '</b> · ' + fmt(g[4]) + ' pcs billed · ' + esc(g[0]) + ' ' + dm(g[1]) + '</button>').join('') : '<p class="xs mut">No bills for this party this year.</p>'; draw(); }
+      catch (er) { q('#rbl').innerHTML = ''; toast(er.message); } };
+    q('#rf').onchange = async e => { const f = e.target.files[0]; if (!f) return; q('#rfs').textContent = 'Reading the photo…'; try { b64 = await shrink(f); q('#rfs').textContent = 'Photo added ✓'; } catch (er) { q('#rfs').textContent = er.message; } };
+    m.querySelector('[data-n]').onclick = close;
+    m.querySelector('[data-y]').onclick = async () => {
+      const pcs = L.length ? pcsOf() : Math.round(+q('#rp').value || 0), note = q('#ro').value.trim(); if (R.free) why = q('#rw').value.trim();
+      if (!(pcs > 0)) return toast('Give the pieces.'); if (L.some(x => !(x.n > 0))) return toast('Every design needs its pieces.');
+      if (!why) return toast(R.free ? 'Say why it is coming back.' : 'Pick why.'); if (why === 'Other' && !note) return toast('Other: say why in the note.');
+      close(); await queue('ret', { pid: pid('R'), code: p[0], party: p[1], pcs: pcs, lines: L.map(x => ({ b: x.b, p: x.p, f: x.f, d: x.d, n: x.n, r: x.r })), why: why, note: note, b64: b64, d: todayIso() }, 'Return ' + fmt(pcs) + ' pcs · ' + String(p[1]).split(' - ')[0]);
+      buzz(20); toast('Saved on this phone · sending to Niraj'); redrawParty(p[0]);
+    };
+    q('#rp').focus();
+  });
+}
 function notice(title, text) { return ask(title, text, 'OK', 'Close'); }
 function redrawParty(c) { if ($('yb') && S.cur && S.cur.c === c) party(c, true); }
 
 let flushing = false;
 async function flush() {
   if (flushing || !S.sess || !S.ob.length) return; flushing = true;
-  const FN = { order: 'api_sapOrder', visit: 'api_sapVisit', note: 'api_sapNote', cheque: 'api_sapCheque', collect: 'api_sapCollect' };
+  const FN = { order: 'api_sapOrder', visit: 'api_sapVisit', note: 'api_sapNote', cheque: 'api_sapCheque', collect: 'api_sapCollect', ret: 'api_sapReturn' };
   try {
     for (const it of S.ob.slice()) {
-      const args = it.kind === 'note' ? [it.x] : [it.x, it.zone];
+      const args = it.kind === 'note' || it.kind === 'ret' ? [it.x] : [it.x, it.zone];
       let r; try { r = await call(FN[it.kind], ...args); } catch (e) { if (!e.srv) break; r = { error: e.message }; }
       if (r && r.error) { it.err = r.error; await DB.put('outbox', it.pid, it); continue; }
       await DB.del('outbox', it.pid); S.ob = S.ob.filter(x => x.pid !== it.pid);
@@ -416,6 +473,7 @@ async function flush() {
         if (r.hold) notice('Order ' + r.no + ' is on hold', r.hold + ' Niraj or the owner will tell you.'); else toast('Order ' + r.no + ' sent ✓'); }
       if (it.kind === 'visit' && it.x.plan && r && !r.again) { const L = ((S.D && S.D.sales && S.D.sales.plan) || {}).list || [], x = L.find(y => y[0] === it.x.c); if (x && r.m !== '' && r.m != null) { x[6] = r.m; bump(); }
         if (r.set) toast('Shop\'s place saved for next time'); else if (r.m !== '' && r.m != null) toast('Visit sent ✓ · ' + r.m + ' m from the shop'); }
+      if (it.kind === 'ret' && !r.again) { const R = S.D && S.D.sales && S.D.sales.rtn; if (R && r.id) { R.req = R.req || []; R.req.unshift([r.id, it.x.d || todayIso(), it.x.code, it.x.party, it.x.pcs, 'Asked', '', it.x.why, 0]); bump(); } toast((r.id || 'Return') + ' sent to Niraj ✓'); }
       if ((it.kind === 'cheque' || it.kind === 'collect') && !r.again) { const q = pty(it.x.c); if (q) { q[11] = (q[11] || []).concat([[it.x.d || todayIso(), it.x.mode, it.x.amount]]); bump(); } toast((it.kind === 'cheque' ? 'Cheque ' : it.x.mode + ' ') + rs(it.x.amount) + ' sent ✓'); }
     }
   } finally { flushing = false; pill(); if (S.tab === 'today' && !S.cur && !document.querySelector('.modal')) today(); }
