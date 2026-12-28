@@ -4,7 +4,7 @@
    account, so a lost phone carries no IDs. The phone's copy is wiped on sign-out and after 5 days without use.
    Server: Fmp.js in the Regency app (api_fmp* through the main app's doPost, plain-text POSTs). */
 'use strict';
-const VER = '2026-12-27a';
+const VER = '2026-12-28a';
 const Q = new URLSearchParams(location.search);
 const API = Q.get('api') || 'https://script.google.com/macros/s/AKfycbwoCvLVjMpwo2BGd6uI_JyBPwTSpCSXsK3ePJZ4EWqN51uE-QhdabSFTRNRWLPjGd0Jbw/exec';
 const IDLE = 5 * 864e5;                  // 5 days without use = the phone forgets everything
@@ -56,9 +56,9 @@ function setNet(on) { if (S.net !== on) { S.net = on; asOf(); } }
 document.head.insertAdjacentHTML('beforeend', '<style>' + [
   '#app{padding-bottom:calc(72px + env(safe-area-inset-bottom))}',
   '.nav{position:fixed;left:0;right:0;bottom:0;z-index:30;background:#fff;border-top:1px solid var(--line);display:flex;justify-content:center;padding:4px 4px calc(4px + env(safe-area-inset-bottom))}',
-  '.nav button{flex:1;max-width:130px;display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 2px;font-size:11px;font-weight:600;color:var(--mut);border-radius:10px;position:relative}',
+  '.nav button{flex:1;max-width:130px;display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 2px;font-size:12px;font-weight:600;color:var(--mut);border-radius:10px;position:relative}',
   '.nav button svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.8}.nav button[aria-current=page]{color:var(--navy)}.nav button[aria-current=page] svg{stroke-width:2.3}',
-  '.nav .dot{position:absolute;top:2px;left:calc(50% + 8px);background:var(--deep);color:#fff;border-radius:999px;font-size:10px;padding:0 5px;line-height:16px}',
+  '.nav .dot{position:absolute;top:2px;left:calc(50% + 8px);background:var(--deep);color:#fff;border-radius:999px;font-size:12px;padding:0 5px;line-height:16px}',
   '.in{width:100%;border:1.5px solid var(--grey);border-radius:12px;padding:12px 14px;font-size:16px}.in:focus{outline:none;border-color:var(--navy)}',
   '.row{display:flex;gap:10px;align-items:center;width:100%;text-align:left;border-bottom:1px solid var(--line);padding:11px 2px;min-height:56px}.row .m{flex:1;min-width:0}',
   '.row .m b{display:block;font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.row .m>span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
@@ -66,9 +66,9 @@ document.head.insertAdjacentHTML('beforeend', '<style>' + [
   '.dr{display:flex;align-items:center;border-bottom:1px solid var(--line)}.dr a{flex:1;min-width:0;display:flex;gap:10px;align-items:center;padding:11px 2px;min-height:58px}.dr a .m{flex:1;min-width:0}',
   '.dr a .m b{display:block;font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.dr a .m>span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
   '.star{flex:none;width:44px;height:44px;font-size:22px;color:var(--grey)}.star[aria-pressed=true]{color:var(--navy)}',
-  '.k{flex:none;width:44px;height:44px;border-radius:10px;background:var(--band);color:var(--navy);display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;letter-spacing:.02em}',
+  '.k{flex:none;width:44px;height:44px;border-radius:10px;background:var(--band);color:var(--navy);display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;letter-spacing:.02em}',
   '.k.pdf{background:#ecebf8}.k.photo{background:#e8f1fb;color:#1d4f91}.k.scan{background:#eef6f1;color:var(--grn)}',
-  '.tag{display:inline-block;border-radius:6px;padding:1px 6px;font-size:11px;font-weight:700;white-space:nowrap}.tag.red{background:#fdecec;color:var(--deep)}.tag.amb{background:var(--ambg);color:var(--amb)}.tag.grn{background:var(--grng);color:var(--grn)}.tag.nv{background:#ecebf8;color:var(--navy)}',
+  '.tag{display:inline-block;border-radius:6px;padding:1px 6px;font-size:12px;font-weight:700;white-space:nowrap}.tag.red{background:#fdecec;color:var(--deep)}.tag.amb{background:var(--ambg);color:var(--amb)}.tag.grn{background:var(--grng);color:var(--grn)}.tag.nv{background:#ecebf8;color:var(--navy)}',
   '.asof{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:12px;color:var(--mut);margin:-2px 0 10px}',
   '.sec{display:flex;justify-content:space-between;align-items:baseline;margin:18px 0 2px}.sec h3 small{font-family:Montserrat,sans-serif;font-size:12px;color:var(--mut);font-weight:600;margin-left:6px}',
   '.att{border:1.5px solid #f3c7c7;background:#fff8f8;border-radius:14px;padding:4px 12px;margin-bottom:6px}.att .row:last-child,.att .dr:last-child{border-bottom:0}',
@@ -78,7 +78,10 @@ document.head.insertAdjacentHTML('beforeend', '<style>' + [
   '.toast{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);background:var(--ink);color:#fff;border-radius:12px;padding:10px 14px;z-index:70;font-size:14px;max-width:92vw}',
   '.off{border-radius:999px;padding:5px 10px;font-size:12px;font-weight:600;background:var(--ambg);color:var(--amb)}',
   '.empty{padding:18px 4px;color:var(--mut);font-size:14px}',
-  '@media (min-width:700px){#app{max-width:720px}}'
+  '@media (min-width:700px){#app{max-width:720px}}',
+  /* readability (owner 28 Dec, as the main app's v377 layer + golden g38): text a touch darker, nothing under 12px, smart columns: thin dividers, a light band every other row, header on the grey band with a navy line, tight padding */
+  'html,body{font-weight:500}',
+  'table.t{font-variant-numeric:tabular-nums}table.t th{color:var(--ink);font-weight:700;font-size:12px;background:var(--band);border-bottom:2px solid var(--navy);padding:5px 6px}table.t td{padding:5px 6px}table.t th+th,table.t td+td{border-left:1px solid #e3e6ee}table.t tbody tr:nth-child(even){background:#fafbfd}',
 ].join('') + '</style>');
 
 const IC = {

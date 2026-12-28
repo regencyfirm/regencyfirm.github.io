@@ -2,7 +2,7 @@
    Everything it shows is kept in the phone's own store (IndexedDB) and drawn from there first; the server (Sap.js in the Regency app)
    is asked in the background. Orders, visits, payment notes and money collected at the shop go into an outbox and are sent when the signal is back. */
 'use strict';
-const VER = '2026-12-28d';
+const VER = '2026-12-28e';
 const Q = new URLSearchParams(location.search);
 const API = Q.get('api') || 'https://script.google.com/macros/s/AKfycbwoCvLVjMpwo2BGd6uI_JyBPwTSpCSXsK3ePJZ4EWqN51uE-QhdabSFTRNRWLPjGd0Jbw/exec';
 const TEST = Q.has('test');
@@ -58,9 +58,9 @@ function setNet(on) { if (S.net !== on) { S.net = on; pill(); } }
 document.head.insertAdjacentHTML('beforeend', '<style>' + [
   '#app{padding-bottom:calc(72px + env(safe-area-inset-bottom))}',
   '.nav{position:fixed;left:0;right:0;bottom:0;z-index:30;background:#fff;border-top:1px solid var(--line);display:flex;justify-content:center;padding:4px 4px calc(4px + env(safe-area-inset-bottom))}',
-  '.nav button{flex:1;max-width:120px;display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 2px;font-size:11px;font-weight:600;color:var(--mut);border-radius:10px}',
+  '.nav button{flex:1;max-width:120px;display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 2px;font-size:12px;font-weight:600;color:var(--mut);border-radius:10px}',
   '.nav button svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.8}.nav button[aria-current=page]{color:var(--navy)}.nav button[aria-current=page] svg{stroke-width:2.3}',
-  '.nav .dot{position:absolute;margin:-2px 0 0 18px;background:var(--navy);color:#fff;border-radius:999px;font-size:10px;padding:0 5px}',
+  '.nav .dot{position:absolute;margin:-2px 0 0 18px;background:var(--navy);color:#fff;border-radius:999px;font-size:12px;padding:0 5px}',
   '.chips{display:flex;gap:6px;overflow-x:auto;padding:2px 0 8px;scrollbar-width:none}.chip{border:1px solid var(--line);border-radius:999px;padding:7px 12px;font-size:13px;font-weight:600;white-space:nowrap;background:#fff}.chip[aria-pressed=true]{background:var(--navy);color:#fff;border-color:var(--navy)}',
   '.in{width:100%;border:1.5px solid var(--grey);border-radius:12px;padding:12px 14px;font-size:16px}.in:focus{outline:none;border-color:var(--navy)}textarea.in{min-height:84px;resize:vertical}',
   '.row{display:flex;gap:10px;align-items:center;width:100%;text-align:left;border-bottom:1px solid var(--line);padding:11px 2px}.row .m{flex:1;min-width:0}.row .m b{display:block;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
@@ -70,11 +70,11 @@ document.head.insertAdjacentHTML('beforeend', '<style>' + [
   '.meter{height:6px;border-radius:3px;background:#e3e6ee;overflow:hidden;margin-top:6px}.meter i{display:block;height:100%;background:var(--navy)}',
   '.sec{display:flex;justify-content:space-between;align-items:baseline;margin:16px 0 4px}.sec h3 small{font-family:Montserrat,sans-serif;font-size:12px;color:var(--mut);font-weight:600;margin-left:6px}',
   '.ph{width:64px;height:64px;border-radius:10px;object-fit:cover;background:var(--band);flex:none}.ph.big{width:100%;height:auto;aspect-ratio:3/4;max-height:52vh;border-radius:14px}',
-  '.tag{display:inline-block;border-radius:6px;padding:1px 6px;font-size:11px;font-weight:700;margin-right:4px}.tag.core{background:#ecebf8;color:var(--navy)}.tag.amb{background:var(--ambg);color:var(--amb)}.tag.red{background:#fdecec;color:var(--deep)}.tag.grn{background:var(--grng);color:var(--grn)}',
+  '.tag{display:inline-block;border-radius:6px;padding:1px 6px;font-size:12px;font-weight:700;margin-right:4px}.tag.core{background:#ecebf8;color:var(--navy)}.tag.amb{background:var(--ambg);color:var(--amb)}.tag.red{background:#fdecec;color:var(--deep)}.tag.grn{background:var(--grng);color:var(--grn)}',
   '.acts{display:flex;gap:8px;margin:12px 0}.acts .btn{flex:1;padding:13px 8px;font-size:15px}',
   '.tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:10px 0}.tile{border:2px solid var(--navy);border-radius:14px;min-height:78px;padding:6px 4px;display:flex;flex-direction:column;align-items:center;justify-content:center;user-select:none;-webkit-user-select:none;touch-action:manipulation;background:#fff}',
-  '.tile .s{font-size:16px;font-weight:700;color:var(--navy)}.tile .q{font-size:24px;font-weight:700;min-height:28px;line-height:1.15}.tile .l{font-size:11px;color:var(--mut)}.tile.has{background:#f1f0fb}.tile.out{border-color:var(--grey);background:#f3f4f6}.tile.out .s{color:#8b8f99}.tile:active{transform:scale(.96)}',
-  '.fam{display:flex;gap:8px;overflow-x:auto;padding:4px 0 8px}.fam button{flex:none;width:72px;text-align:center;font-size:11px;font-weight:600}.fam button img{width:72px;height:72px;border-radius:10px;object-fit:cover;background:var(--band);display:block;margin-bottom:2px;border:2px solid transparent}.fam button[aria-current=true] img{border-color:var(--navy)}',
+  '.tile .s{font-size:16px;font-weight:700;color:var(--navy)}.tile .q{font-size:24px;font-weight:700;min-height:28px;line-height:1.15}.tile .l{font-size:12px;color:var(--mut)}.tile.has{background:#f1f0fb}.tile.out{border-color:var(--grey);background:#f3f4f6}.tile.out .s{color:#8b8f99}.tile:active{transform:scale(.96)}',
+  '.fam{display:flex;gap:8px;overflow-x:auto;padding:4px 0 8px}.fam button{flex:none;width:72px;text-align:center;font-size:12px;font-weight:600}.fam button img{width:72px;height:72px;border-radius:10px;object-fit:cover;background:var(--band);display:block;margin-bottom:2px;border:2px solid transparent}.fam button[aria-current=true] img{border-color:var(--navy)}',
   '.obar{position:fixed;left:0;right:0;bottom:calc(58px + env(safe-area-inset-bottom));z-index:29;background:#fff;border-top:1px solid var(--line);padding:8px 12px;box-shadow:0 -4px 14px rgba(18,18,18,.06)}.obar .in2{max-width:536px;margin:0 auto;display:flex;gap:10px;align-items:center}.obar .btn{flex:none;width:auto;padding:12px 16px;font-size:15px}',
   '.modal{position:fixed;inset:0;z-index:50;background:rgba(18,18,18,.45);display:flex;align-items:flex-end;justify-content:center}.modal .box{background:#fff;width:100%;max-width:560px;max-height:92vh;overflow:auto;border-radius:18px 18px 0 0;padding:16px 14px calc(16px + env(safe-area-inset-bottom))}',
   '.toast{position:fixed;left:50%;bottom:140px;transform:translateX(-50%);background:var(--ink);color:#fff;border-radius:12px;padding:10px 14px;z-index:70;font-size:14px;max-width:92vw}',
@@ -84,7 +84,10 @@ document.head.insertAdjacentHTML('beforeend', '<style>' + [
   '.vpm{flex:1;min-width:0;text-align:left}.vpn{display:block;font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.vpk{flex:none;min-width:98px;min-height:44px;border:1.5px solid var(--navy);color:var(--navy);border-radius:12px;font-weight:700;font-size:14px;background:#fff}.vpk.on{border-color:var(--grn);color:var(--grn);background:var(--grng)}',
   '.rtl{display:flex;gap:8px;align-items:center;border-bottom:1px solid var(--line);padding:8px 0}.rtl .m{flex:1;min-width:0;font-size:14px}.rtn{width:78px;border:1.5px solid var(--grey);border-radius:10px;padding:10px 6px;text-align:center;font-size:16px}',
   '.rtb{display:block;width:100%;text-align:left;border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:0 0 6px;font-size:13px;background:#fff}.rtb[aria-pressed=true]{border-color:var(--navy);background:#f1f0fb}',
-  '@media (min-width:700px){#app{max-width:760px}.tiles{grid-template-columns:repeat(6,1fr)}}'
+  '@media (min-width:700px){#app{max-width:760px}.tiles{grid-template-columns:repeat(6,1fr)}}',
+  /* readability (owner 28 Dec, as the main app's v377 layer + golden g38): text a touch darker, nothing under 12px, smart columns: thin dividers, a light band every other row, header on the grey band with a navy line, tight padding */
+  'html,body{font-weight:500}',
+  'table.t{font-variant-numeric:tabular-nums}table.t th{color:var(--ink);font-weight:700;font-size:12px;background:var(--band);border-bottom:2px solid var(--navy);padding:5px 6px}table.t td{padding:5px 6px}table.t th+th,table.t td+td{border-left:1px solid #e3e6ee}table.t tbody tr:nth-child(even){background:#fafbfd}',
 ].join('') + '</style>');
 
 const IC = {
