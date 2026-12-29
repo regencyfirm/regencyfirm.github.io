@@ -2,7 +2,7 @@
    Everything the phone needs is kept in its own store (IndexedDB): the fair stock, parties, last fair orders, targets, photos,
    the order being taken (saved on every tap) and the orders waiting to send (outbox). The server is the Regency app (Fap.js). */
 'use strict';
-const VER = '2026-12-29b';
+const VER = '2026-12-29c';
 const Q = new URLSearchParams(location.search);
 const API = Q.get('api') || 'https://script.google.com/macros/s/AKfycbwoCvLVjMpwo2BGd6uI_JyBPwTSpCSXsK3ePJZ4EWqN51uE-QhdabSFTRNRWLPjGd0Jbw/exec';
 const TEST = Q.has('test');   // short timers for the checks before go-live
@@ -31,7 +31,7 @@ const DB = (() => {
 })();
 const S = { sess: null, F: null, bal: null, ord: null, ob: [], recent: [], hist: [], net: true, ph: '', view: '' };
 let saveChain = Promise.resolve();
-const keepOrd = () => { S.ord.changed = Date.now(); const o = JSON.parse(JSON.stringify(S.ord)); saveChain = saveChain.then(() => DB.put('kv', 'ord', o)).catch(() => {}); };
+const keepOrd = () => { S.ord.changed = Date.now(); const o = JSON.parse(JSON.stringify(S.ord)); saveChain = saveChain.then(() => DB.put('kv', o.prac ? 'pord' : 'ord', o)).catch(() => {}); };
 
 /* ---------------------------------------------------------------- server calls (plain text POST: no preflight) */
 async function post(fn, args, ms) {
@@ -52,7 +52,8 @@ async function call(fn, ...a) {
     return post(fn, [S.sess.token, ...a]);
   }
 }
-const status = () => ({ ph: S.ph, q: S.ob.length, open: S.ord ? ordPcs(S.ord) : 0, v: VER, net: S.net });
+const realOrd = () => PR.on ? PR.real : S.ord;   // the open real order, also while practising
+const status = () => ({ ph: S.ph, q: S.ob.length, open: realOrd() ? ordPcs(realOrd()) : 0, v: VER, net: S.net });
 function setNet(on) { if (S.net !== on) { S.net = on; pill(); } }
 
 /* ---------------------------------------------------------------- look */
@@ -67,7 +68,7 @@ document.head.insertAdjacentHTML('beforeend', '<style>' + [
   '.set{margin:12px 0 10px}.tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}',
   '.tile{position:relative;border:2px solid var(--navy);border-radius:16px;min-height:96px;padding:8px 6px;display:flex;flex-direction:column;align-items:center;justify-content:center;user-select:none;-webkit-user-select:none;touch-action:manipulation;background:#fff}',
   '.tile .s{font-size:20px;font-weight:700;color:var(--navy)}.tile .s small{font-size:12px;color:var(--mut);font-weight:600;margin-left:4px}.tile .q{font-size:30px;font-weight:700;line-height:1.1;min-height:33px}.tile .l{font-size:12px;color:var(--mut)}',
-  '.tile.has{background:#f1f0fb}.tile.out{border-color:var(--grey);background:#f3f4f6}.tile.out .s{color:#8b8f99}.tile.out .l{color:#8b8f99;font-weight:600}',
+  '.tile.has{background:#f1f0fb}.tile.has .l{padding-left:30px}.tile.out{border-color:var(--grey);background:#f3f4f6}.tile.out .s{color:#8b8f99}.tile.out .l{color:#8b8f99;font-weight:600}',
   '.tile.ex{border-color:var(--amb)}.tile.ex .l{color:var(--amb);font-weight:700}.tile .bo{position:absolute;top:6px;right:6px;font-size:11px;font-weight:700;background:var(--ambg);color:var(--amb);border-radius:6px;padding:1px 5px}',
   '.tile:active{transform:scale(.97)}.tile .mn{position:absolute;bottom:4px;left:4px;width:32px;height:32px;border-radius:10px;background:#fff;border:1.5px solid var(--navy);color:var(--navy);font-size:22px;font-weight:700;line-height:28px;text-align:center}',
   '.tg{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:8px}.tg button{border:1px solid var(--line);border-radius:12px;padding:6px;text-align:center;background:#fff}.tg img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:8px;background:var(--band)}.tg b{display:block;font-size:13px}',
@@ -93,9 +94,9 @@ function topBar(title, sub, left, right) {
   return '<div class="top">' + (left || '<img class="logo" src="icons/icon-192.png" alt="">') + '<div class="t"><b>' + esc(title) + '</b>' + (sub ? '<small>' + esc(sub) + '</small>' : '') + '</div><span id="pill"></span>' + (right || '') + '</div>';
 }
 function pill() {
-  const el = $('pill'); if (!el) return; const n = S.ob.length;
+  const el = $('pill'); if (!el) return; const n = PR.on ? PR.out.filter(x => x.by === S.sess.user.id).length : S.ob.length;
   el.className = 'pill ' + (n ? 'wait' : 'ok');
-  el.textContent = n ? n + ' order' + (n > 1 ? 's' : '') + ' waiting to send' + (S.net ? '' : ' · offline') : 'All sent ✓' + (S.net ? '' : ' · offline');
+  el.textContent = n ? (PR.on ? n : n + ' order' + (n > 1 ? 's' : '')) + ' waiting to send' + (S.net ? '' : ' · offline') : 'All sent ✓' + (S.net ? '' : ' · offline');
 }
 let toastT;
 function toast(msg, undo) {
@@ -121,15 +122,15 @@ function askNum(title, val) {
 }
 
 /* ---------------------------------------------------------------- fair data helpers */
-const stOf = d => S.F && S.F.st[d];   // [group, fit, MRP, source, flags (1 core, 2 extra allowed, 4 as order), size ratio, sizes loaded]
+const stOf = d => fd() && fd().st[d];   // [group, fit, MRP, source, flags (1 core, 2 extra allowed, 4 as order), size ratio, sizes loaded]
 const kind = d => { const r = stOf(d); if (!r) return 'nf'; return r[4] & 4 ? 'ao' : r[4] & 1 ? 'core' : r[4] & 2 ? 'extra' : 'std'; };
-const grpOf = d => { const r = stOf(d); if (r && r[0]) return r[0]; const g = S.F.groups || {}; return ((g[d.slice(0, 4)] || g[d.slice(0, 2)] || [''])[0]) || 'Other'; };
+const grpOf = d => { const r = stOf(d); if (r && r[0]) return r[0]; const g = fd().groups || {}; return ((g[d.slice(0, 4)] || g[d.slice(0, 2)] || [''])[0]) || 'Other'; };
 const BOTTOM = () => { if (S.F._bt) return S.F._bt; const b = {}; Object.values(S.F.groups || {}).forEach(g => { if (/trouser|denim/i.test(g[1] || '')) b[String(g[0]).toUpperCase()] = 1; }); return (S.F._bt = b); };
-const isBottom = d => !!BOTTOM()[String(grpOf(d)).toUpperCase()] || /TROUSER|DENIM|JEAN/i.test(grpOf(d));
-const mrpOf = d => { const r = stOf(d); return r ? r[2] : (S.F.mrpX || {})[d] || 0; };
+const isBottom = d => !!(fd().bt && fd().bt[d]) || !!BOTTOM()[String(grpOf(d)).toUpperCase()] || /TROUSER|DENIM|JEAN/i.test(grpOf(d));
+const mrpOf = d => { const r = stOf(d); return r ? r[2] : (fd().mrpX || {})[d] || 0; };
 const party = code => (S.F.parties || []).find(p => p[0] === code);   // [code, name, zone, exec, target, ordered, last fair pcs, old bills [n, ₹] or 0]
 function setOf(d, fit) {   // the fit's usual size set; an uploaded size ratio wins for its design
-  const r = stOf(d), sets = S.F.sets || {}, base = sets[String(fit || (r && r[1]) || '').toUpperCase()];
+  const r = stOf(d), sets = fd().sets || {}, base = sets[String(fit || (r && r[1]) || '').toUpperCase()];
   if (r && r[5]) { const parts = String(r[5]).split(/[:\s,]+/).map(Number).filter(x => x >= 0 && isFinite(x)); if (parts.length) return spread(parts, base); }
   return base ? base.slice() : null;
 }
@@ -140,6 +141,7 @@ function scaleTo(r, total) {   // size ratio x total pieces, largest share first
 }
 // stock left for a design on this phone: the server's balance less this phone's orders not yet in it, less this order's stock pieces
 function leftOf(d) {
+  if (PR.on) { const L = fd().left[d] ? fd().left[d].slice() : null, c = S.ord && S.ord.lines.find(l => l.d === d); if (L && c) c.q.forEach((q, i) => { L[i] -= q; }); return L; }   // practice: every order starts from the day's full stock
   const b = (S.bal && S.bal.left && S.bal.left[d]) || (S.F.left && S.F.left[d]); if (!b) return null; const L = b.slice(), t = S.bal ? S.bal.t : 0;
   const take = lines => lines.forEach(l => { if (l[0] === d && !l[4]) l[2].forEach((q, i) => { L[i] -= q; }); });
   S.ob.forEach(x => take(x.o.lines)); S.recent.forEach(x => { if (x.t > t) take(x.lines); });
@@ -163,13 +165,13 @@ const linePcs = l => sum(l.q) + sum(l.ex) + sum(l.bo);
 const ordPcs = o => sum(o.lines.map(linePcs));
 const ordRs = o => sum(o.lines.map(l => linePcs(l) * mrpOf(l.d)));
 function lastFor(code, d) {   // last fair pieces of this design, else of its family
-  const L = (S.F.last || {})[code]; if (!L) return null; const fam = S.F.fam || {}, f = fam[d];
+  const L = (fd().last || {})[code]; if (!L) return null; const fam = S.F.fam || {}, f = fam[d];
   let hit = L.lines.filter(l => l[0] === d), via = '';
   if (!hit.length && f) { hit = L.lines.filter(l => fam[l[0]] === f); via = hit.length ? hit.map(l => l[0]).filter((x, i, a) => a.indexOf(x) === i).join(', ') : ''; }
   if (!hit.length) return null; const q = z9(); hit.forEach(l => l[2].forEach((x, i) => { q[i] += x; })); return { q: q, via: via };
 }
 async function thumb(img, d) {
-  const id = (S.F.ph || {})[d]; if (!id || !img) return; S.th = S.th || {};
+  const id = (fd().ph || {})[d]; if (!id || !img) return; S.th = S.th || {};
   const src = S.th[id] || (S.th[id] = await DB.get('thumbs', id).catch(() => null)); if (src) { img.src = src; img.alt = d; }
 }
 
@@ -180,12 +182,13 @@ async function thumb(img, d) {
     Object.assign(S, { sess: sess || null, F: F || null, ord: ord || null, bal: bal || null, ob: ob || [], hist: hist || [], recent: (recent || []).filter(x => Date.now() - x.t < 3600000) });
     S.ph = ph || ('ph' + Math.random().toString(36).slice(2, 8)); if (!ph) DB.put('kv', 'ph', S.ph);
   } catch (e) { /* private mode: works for this visit only */ }
-  if (!S.sess) signIn(); else if (S.ord && S.F && S.ord.fair === S.F.fair.name && (S.ord.code || S.ord.lines.length)) orderScreen(true); else home();
-  setInterval(() => { if (S.ob.length) flush(); }, T.out); setInterval(balance, T.bal); setInterval(draft, T.draft);
-  window.addEventListener('online', () => { flush(); balance(); });
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) { flush(); balance(); } });
+  await prStart();
+  if (!S.sess) signIn(); else if (S.ord && S.F && S.ord.fair === S.F.fair.name && (S.ord.code || S.ord.lines.length)) orderScreen(true); else prLand();
+  setInterval(() => { if (S.ob.length) flush(); prFlush(); }, T.out); setInterval(balance, T.bal); setInterval(draft, T.draft);
+  window.addEventListener('online', () => { flush(); prFlush(); if (S.view === 'phome') prHome(); balance(); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { prTick(); if (S.view === 'phome') prHome(); flush(); prFlush(); balance(); } });
   if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
-  flush(); balance();
+  flush(); prFlush(); balance();
 })();
 
 /* ---------------------------------------------------------------- sign in */
@@ -202,7 +205,7 @@ function signIn(msg) {
       const r = await post('api_fapSignIn', [$('sid').value.trim(), $('spin').value.trim()]);
       if (!r || r.error) throw new Error((r && r.error) || 'Sign-in failed.');
       if (r.must) return newPin($('sid').value.trim(), $('spin').value.trim(), r.token, r.pl || 6);
-      S.sess = { token: r.token, dev: r.dev, user: r.user }; await DB.put('kv', 'sess', S.sess); home(); if (!S.F) loadFair();
+      S.sess = { token: r.token, dev: r.dev, user: r.user }; await DB.put('kv', 'sess', S.sess); prLand(); if (!S.F) loadFair();
     } catch (e) { $('serr').textContent = S.net ? e.message : 'No internet. Sign in needs the internet once.'; b.disabled = false; b.textContent = 'Sign in'; }
   };
   $('sgo').onclick = go; $('spin').onkeydown = e => { if (e.key === 'Enter') go(); };
@@ -218,18 +221,18 @@ function newPin(id, old, token, pl) {   // owner 29 Dec: the PIN Mahesh gave wor
     b.disabled = true; b.textContent = 'Saving…'; e.textContent = '';
     try { const r = await post('api_setPin', [token, old, a]); if (!r || r.error) throw new Error((r && r.error) || 'Not saved.');
       const s = await post('api_fapSignIn', [id, a]); if (!s || s.error || s.must) throw new Error((s && s.error) || 'Sign in again.');
-      S.sess = { token: s.token, dev: s.dev, user: s.user }; await DB.put('kv', 'sess', S.sess); home(); if (!S.F) loadFair(); toast('Your PIN is saved');
+      S.sess = { token: s.token, dev: s.dev, user: s.user }; await DB.put('kv', 'sess', S.sess); prLand(); if (!S.F) loadFair(); toast('Your PIN is saved');
     } catch (er) { e.textContent = er.message; b.disabled = false; b.textContent = 'Save my PIN and sign in'; } };
 }
 async function signOut(expired) {
   if (!expired) { if (S.ob.length && !(await ask('Orders still waiting', S.ob.length + ' order(s) have not gone yet. Sign out anyway? They stay on this phone and go after the next sign-in.', 'Sign out', 'Stay'))) return;
     post('api_fapSignOut', [S.sess.token, S.sess.dev]).catch(() => {}); }
-  S.sess = null; await DB.del('kv', 'sess'); signIn(expired ? 'Please sign in again.' : '');
+  prLeave(); if (!expired) { PR.ord = null; DB.del('kv', 'pord').catch(() => {}); } S.sess = null; await DB.del('kv', 'sess'); signIn(expired ? 'Please sign in again.' : '');
 }
 
 /* ---------------------------------------------------------------- home */
 function home() {
-  S.view = 'home'; const F = S.F, u = S.sess.user;
+  prLeave(); S.view = 'home'; const F = S.F, u = S.sess.user;
   let mine = '';
   if (F && F.me) {   // the salesman's own fair target: his parties' targets, booked so far and today
     const P = F.parties.filter(p => p[3] === F.me.name), tg = sum(P.map(p => p[4])), ex = ((S.bal && S.bal.ex) || F.ex || {})[F.me.name] || [0, 0];
@@ -240,7 +243,9 @@ function home() {
   }
   const H = S.hist.slice(0, 30);
   app().innerHTML = topBar(F ? F.fair.name : 'Regency Fair', F ? 'Loaded ' + F.at + ' · ' + Object.keys(F.st).length + ' designs' : 'No fair on this phone yet', '', '<button type="button" class="lnk" id="hmore" aria-label="More">⋯</button>') +
-    '<div class="wrap">' + (F ? '<button type="button" class="btn" id="hnew" style="padding:22px;font-size:19px;margin-bottom:12px">New order</button>' : '<div class="band sm">Load the fair the evening before, on Wi-Fi. Orders then work without internet.</div>') +
+    '<div class="wrap">' + (F ? (prCan() ? '<div class="card"><h3>Fair practice</h3><p class="sm mut" style="margin:4px 0 10px">' + (prDays() ? 'Until the fair starts on ' + esc(dmy(prFair())) + ', book practice orders here.' : 'Opens for staff on ' + esc(dmy(prFirst())) + '. You can try it now.') + '</p><button type="button" class="btn' + (prDays() ? '' : ' ghost') + '" id="hprac">Open practice</button></div>' : '') +
+      (S.ord && S.ord.fair === F.fair.name && S.ord.lines.length ? '<button type="button" class="btn ghost" id="hcarry" style="margin-bottom:12px">Carry on: ' + esc(S.ord.party) + ' · ' + fmt(ordPcs(S.ord)) + ' pcs</button>' : '') +
+      '<button type="button" class="btn' + (prDays() ? ' ghost' : '') + '" id="hnew" style="padding:22px;font-size:19px;margin-bottom:12px">New ' + (prDays() ? 'real ' : '') + 'order</button>' : '<div class="band sm">Load the fair the evening before, on Wi-Fi. Orders then work without internet.</div>') +
     mine + '<div class="card"><div style="display:flex;justify-content:space-between;align-items:center"><h3>Load fair</h3><span class="xs mut" id="lfst">' + (F ? 'Last loaded ' + esc(F.at) : '') + '</span></div>' +
     '<p class="sm mut" style="margin:6px 0 10px">Stock, parties, last fair orders, targets and photos onto this phone.</p>' +
     (F && F.fairs && F.fairs.length > 1 ? '<select class="in" id="hfair" style="margin-bottom:10px">' + F.fairs.map(n => '<option' + (n === F.fair.name ? ' selected' : '') + '>' + esc(n) + '</option>').join('') + '</select>' : '') +
@@ -250,7 +255,8 @@ function home() {
     '<div class="card"><h3>Orders on this phone</h3>' + (H.length ? '<table class="t" style="margin-top:6px"><tbody>' + H.map(h => '<tr><td><b>' + esc(h.party) + '</b>' + (h.test ? ' <span class="tag amb">Test</span>' : '') + '<div class="xs mut">' + esc(h.at) + '</div></td><td class="n">' + fmt(h.pcs) + ' pcs</td><td class="n">' +
       (h.no ? '<span class="tag ao">No. ' + h.no + '</span>' + (h.hold ? '<div class="xs" style="color:var(--deep);font-weight:700">On hold: waits for Niraj</div>' : '') : h.err ? '<span class="tag red">' + esc(h.err) + '</span>' : '<span class="tag amb">Waiting</span>') + '</td></tr>').join('') + '</tbody></table>' : '<p class="sm mut">None yet.</p>') + '</div></div>';
   pill();
-  if ($('hnew')) $('hnew').onclick = partyPick;
+  if ($('hprac')) $('hprac').onclick = prHome; if ($('hcarry')) $('hcarry').onclick = () => orderScreen();
+  if ($('hnew')) $('hnew').onclick = async () => { if (prDays() && !(await ask('A real order?', 'The fair has not started. A real order takes stock and goes to the office. For practice, use Open practice.', 'Real order', 'Back'))) return; partyPick(); };
   $('hload').onclick = () => loadFair($('hfair') ? $('hfair').value : (F ? F.fair.name : ''));
   if ($('hofc')) $('hofc').onclick = () => office('stock');
   if ($('hbrd')) $('hbrd').onclick = board;
@@ -262,37 +268,40 @@ async function loadFair(name) {
   try {
     st('Loading the fair…'); const F = await call('api_fapLoad', name || '');
     if (!F || F.none) { st('No fair set up yet in the Regency app.'); if (b) b.disabled = false; return; }
-    F.bal = null; S.F = F; S.bal = { t: Date.now(), left: F.left, pty: F.pty, ex: F.ex, at: F.at };
+    if (F.user) { S.sess.user = F.user; DB.put('kv', 'sess', S.sess); }
+    const first = !S.F; F.bal = null; S.F = F; S.bal = { t: Date.now(), left: F.left, pty: F.pty, ex: F.ex, at: F.at };
     await DB.put('kv', 'F', F); await DB.put('kv', 'bal', S.bal);
     const have = new Set(await DB.keys('thumbs')), ids = [...new Set(Object.values(F.ph || {}))].filter(i => !have.has(i));
     let done = 0; const total = ids.length;
     const batch = async () => { while (ids.length) { const part = ids.splice(0, 24); const r = await call('api_fapThumbs', part).catch(() => ({}));
       for (const k of Object.keys(r || {})) await DB.put('thumbs', k, r[k]); done += part.length; st('Photos ' + done + ' / ' + total); } };
     await Promise.all([batch(), batch()]);
-    if (S.view === 'home') home(); toast('Fair loaded: ' + Object.keys(F.st).length + ' designs, ' + F.parties.length + ' parties');
+    if (S.view === 'home') { if (first) prLand(); else home(); } if (!PR.on) toast('Fair loaded: ' + plural(Object.keys(F.st).length, 'design') + ', ' + F.parties.length + ' parties');
   } catch (e) { st(S.net ? e.message : 'No internet: load the fair on Wi-Fi.'); if (b) b.disabled = false; }
 }
 
 /* ---------------------------------------------------------------- party */
-function partyPick() {
-  S.view = 'party'; const F = S.F, me = F.me ? F.me.name : '';
+function partyPick(card) {   // card: a practice round { no, t } (practice.js)
+  S.view = 'party'; const F = PR.on ? { fair: { name: 'Practice card ' + prShow(card.no) }, parties: prParties() } : S.F, me = F.me ? F.me.name : '';
   app().innerHTML = topBar('Which party?', F.fair.name, '<button type="button" class="lnk" id="pback" aria-label="Back">‹</button>') +
-    '<div class="wrap"><input class="in" id="pq" placeholder="Type part of the name or code" autocomplete="off"><label class="sm" style="display:flex;gap:8px;align-items:center;margin:10px 0"><input type="checkbox" id="ptest"> Test order (counts nowhere)</label><div id="pl"></div></div>';
+    '<div class="wrap"><input class="in" id="pq" placeholder="Type part of the name or code" autocomplete="off"><label class="sm" style="display:' + (PR.on ? 'none' : 'flex') + ';gap:8px;align-items:center;margin:10px 0"><input type="checkbox" id="ptest"> Test order (counts nowhere)</label><div id="pl"></div></div>';
   pill();
   const show = () => {
     const q = $('pq').value.trim().toUpperCase();
     const L = F.parties.filter(p => !q || String(p[1]).toUpperCase().includes(q) || String(p[0]).toUpperCase().includes(q))
       .sort((a, b) => ((b[3] === me) - (a[3] === me)) || (b[4] - a[4]) || String(a[1]).localeCompare(String(b[1]))).slice(0, 50);
-    $('pl').innerHTML = L.length ? L.map(p => '<button type="button" class="pk" data-c="' + esc(p[0]) + '"><b>' + esc(p[1]) + '</b><div class="xs mut">' + esc(p[3] || '') + (p[4] ? ' · target ' + fmt(p[4]) : '') + ' · last fair ' + fmt(p[6]) + ' pcs' + (bookedOf(p[0]) ? ' · booked ' + fmt(bookedOf(p[0])) : '') + '</div>' +
+    $('pl').innerHTML = L.length ? L.map(p => '<button type="button" class="pk" data-c="' + esc(p[0]) + '"><b>' + esc(p[1]) + '</b><div class="xs mut">' + esc(PR.on ? p[0] : p[3] || '') + (p[4] && !PR.on ? ' · target ' + fmt(p[4]) : '') + (PR.on ? '' : ' · last fair ' + fmt(p[6]) + ' pcs') + (!PR.on && bookedOf(p[0]) ? ' · booked ' + fmt(bookedOf(p[0])) : '') + '</div>' +
 '</button>').join('') : '<p class="mut sm">No party matches.</p>';
-    $('pl').querySelectorAll('[data-c]').forEach(b => b.onclick = () => { const p = party(b.dataset.c);
+    $('pl').querySelectorAll('[data-c]').forEach(b => b.onclick = () => { const p = F.parties.find(x => x[0] === b.dataset.c);
+      if (PR.on) { S.ord = { pid: 'PRAC' + pid(), prac: card.no, card: card.card, day: card.day, code: p[0], party: p[1], test: true, lines: [], cur: null, started: card.t, boOk: {} }; UNDO = []; keepOrd(); return orderScreen(); }
       S.ord = { pid: pid(), fair: F.fair.name, code: p[0], party: p[1], exec: p[3], test: $('ptest').checked, lines: [], cur: null, started: Date.now(), lastOpen: true, boOk: {} }; keepOrd(); orderScreen(); });
   };
-  $('pq').oninput = show; $('pback').onclick = home; show(); $('pq').focus();
+  $('pq').oninput = show; $('pback').onclick = PR.on ? prHome : home; show(); $('pq').focus();
 }
 
 /* ---------------------------------------------------------------- order screen */
 function meterHtml(o, review) {
+  if (PR.on) return '<div id="omet" hidden></div>';
   const p = party(o.code) || [o.code, o.party, 0, o.exec, 0, 0, 0, 0], bk = bookedOf(o.code), tg = p[4], pc = tg ? Math.round(100 * bk / tg) : 0;
   const cls = tg ? (pc >= 100 ? 'grn' : review && pc < 50 ? 'amb' : '') : '';
   return '<div class="band" id="omet"><div class="sm">' + (tg ? 'Target <b>' + fmt(tg) + '</b> pcs · booked <b>' + fmt(bk) + '</b> (' + pc + '%)' : 'No fair target · booked <b>' + fmt(bk) + '</b> pcs') + ' · last fair <b>' + fmt(p[6]) + '</b></div>' +
@@ -300,6 +309,7 @@ function meterHtml(o, review) {
 '</div>';   // owner 29 Dec: no dues shown at the fair
 }
 function lastHtml(o) {
+  if (PR.on) return '<div class="band sm">Practice card <b>' + prShow(o.prac) + '</b> · listen to the party, scan, set the sizes</div>';
   const L = (S.F.last || {})[o.code];
   if (!L) return '<div class="band xs mut">No order at an earlier fair in the app.</div>';
   const rsv = sum(L.lines.map(l => sum(l[2]) * mrpOf(l[0]))), G = {};
@@ -316,12 +326,12 @@ const dmy = s => { const m = /^(\d{4})-(\d\d)-(\d\d)/.exec(String(s || '')); ret
 const plural = (n, w) => fmt(n) + ' ' + w + (n === 1 ? '' : 's');
 function orderScreen(carry) {
   S.view = 'order'; const o = S.ord;
-  app().innerHTML = topBar(o.party, (o.test ? 'TEST · ' : '') + S.F.fair.name, '<button type="button" class="lnk" id="oback" aria-label="Orders">‹</button>', '<button type="button" class="lnk" id="orev">Review ›</button>') +
+  app().innerHTML = topBar(o.party, (PR.on ? 'PRACTICE' : (o.test ? 'TEST · ' : '') + S.F.fair.name), '<button type="button" class="lnk" id="oback" aria-label="Orders">‹</button>', '<button type="button" class="lnk" id="orev">Review ›</button>') +
     '<div class="wrap">' + (carry ? '<div class="banner" id="ocarry"><span style="flex:1">Carry on: this order was open' + (o.cur ? ' at ' + esc(o.cur) : '') + '. Nothing was lost.</span><button type="button" class="lnk" id="ocx" aria-label="Close">✕</button></div>' : '') +
     meterHtml(o) + '<div id="olw">' + lastHtml(o) + '</div><div id="odes"></div><div class="pad"></div></div>' +
     '<div class="bar"><div class="in2"><div class="tot" id="otot"></div><div class="row"><button type="button" class="lnk sm" id="otype">type</button><button type="button" class="btn" id="oscan">Scan next tag</button><button type="button" class="lnk sm" id="oundo">undo</button></div></div></div>';
   pill();
-  $('oback').onclick = home; $('orev').onclick = review; $('oscan').onclick = scan; $('otype').onclick = typeBox; $('oundo').onclick = undo;
+  $('oback').onclick = PR.on ? prHome : home; $('orev').onclick = review; $('oscan').onclick = scan; $('otype').onclick = typeBox; $('oundo').onclick = undo;
   if ($('ocx')) $('ocx').onclick = () => $('ocarry').remove();
   wireLast(); design(); totals();
 }
@@ -338,7 +348,7 @@ function design() {
   const last = lastFor(o.code, d), show = [0, 1, 2, 3, 4, 5, 6, 7, 8].filter(i => orig[i] > 0 || (set && set[i] > 0) || linePcs({ q: [l.q[i]], ex: [l.ex[i]], bo: [l.bo[i]] }));
   const idx = show.length ? show : [0, 1, 2, 3, 4, 5, 6, 7, 8];
   const tag = { core: '<span class="tag core">Core · extra booking allowed</span>', extra: '<span class="tag core">Extra order allowed</span>', ao: '<span class="tag ao">As order · no limit</span>', nf: '<span class="tag red">Not in this fair</span>', std: '' }[k];
-  const rdy = S.F && S.F.rdy && S.F.rdy[d] ? '<span class="tag rdy">Ready ' + fmt(S.F.rdy[d]) + ' pcs</span>' : '';   // owner 27 Dec: packed at Royalex, sell it first
+  const rdy = !PR.on && S.F && S.F.rdy && S.F.rdy[d] ? '<span class="tag rdy">Ready ' + fmt(S.F.rdy[d]) + ' pcs</span>' : '';   // owner 27 Dec: packed at Royalex, sell it first
   const tile = i => {
     const n = l.q[i] + l.ex[i] + l.bo[i], lf = L ? L[i] : null, out = k === 'std' || k === 'nf' ? (lf != null && lf <= 0) : false, exS = (k === 'core' || k === 'extra') && lf != null && lf <= 0, sub = isBottom(d) ? SZ[i] : '';
     return { cls: 'tile' + (n ? ' has' : '') + (out ? ' out' : '') + (exS || l.ex[i] ? ' ex' : ''), aria: lbl(d, i) + ', ' + n + ' booked', html: (n ? '<span class="mn" data-m="1" role="button" aria-label="One less ' + lbl(d, i) + '">−</span>' : '') + (l.bo[i] ? '<span class="bo">BO ' + l.bo[i] + '</span>' : '') +
@@ -353,7 +363,7 @@ function design() {
     $('oinf').innerHTML = info; return;
   }
   box.innerHTML = '<div class="card"><div class="hd"><img class="ph" id="oph" alt=""><div style="min-width:0"><div class="dz">' + esc(d) + '</div><div class="sm mut">' + esc(grpOf(d)) + ' · ' + esc(fit || '–') + (mrpOf(d) ? ' · ' + rs(mrpOf(d)) : '') + '</div>' +
-    '<div class="sm">' + (last ? 'Last fair: <b>' + sum(last.q) + '</b> pcs (' + ratioOf(last.q) + ')' + (last.via ? ' <span class="xs mut">same family: ' + esc(last.via) + '</span>' : '') : '<span class="mut">Last fair: none</span>') + '</div>' + rdy + tag + '</div></div>' +
+    '<div class="sm">' + (last ? 'Last fair: <b>' + sum(last.q) + '</b> pcs (' + ratioOf(last.q) + ')' + (last.via ? ' <span class="xs mut">same family: ' + esc(last.via) + '</span>' : '') : PR.on ? '' : '<span class="mut">Last fair: none</span>') + '</div>' + rdy + tag + '</div></div>' +
     '<button type="button" class="btn ghost set" id="oset"' + (set ? '' : ' disabled') + '>+1 SET' + (set ? ' <span class="sm">(' + szTxt(d, set) + ')</span>' : '') + '</button>' +
     '<div class="tiles" id="otiles" data-key="' + esc(key) + '">' + idx.map(i => { const t = tile(i); return '<button type="button" class="' + t.cls + '" data-i="' + i + '" aria-label="' + t.aria + '">' + t.html + '</button>'; }).join('') +
     '</div><p class="sm" style="margin:10px 0 0" id="oinf">' + info + '</p></div>';
@@ -404,20 +414,20 @@ async function setSize(i, n) {
   const l = S.ord.lines.find(x => x.d === S.ord.cur); snap(); const keep = UNDO.length; l.q[i] = 0; l.ex[i] = 0; l.bo[i] = 0;
   await addMany(z9().map((x, j) => j === i ? n : 0)); if (UNDO.length > keep) UNDO.splice(keep, 1);   // one undo step for the whole change
 }
-function openDesign(raw) {
+function openDesign(raw, how) {   // how: 'scan' = read off a tag (counted in practice)
   const o = S.ord, code = String(raw || '').trim().toUpperCase().replace(/\s+/g, ''); if (!code) return;
   const d = stOf(code) ? code : stOf(code.slice(0, 8)) ? code.slice(0, 8) : '';
   if (!d) {
     buzz([40, 60, 40]); const dd = code.slice(0, 8);
     modal('<h2>Not in this fair</h2><p class="mut">' + esc(code) + ' is not in the fair stock. Check the code, or order it anyway (marked for the office).</p><div class="acts"><button type="button" class="btn ghost" data-n>Scan again</button><button type="button" class="btn" data-y>Order anyway</button></div>',
-      (m, close) => { m.querySelector('[data-n]').onclick = () => { close(); scan(); }; m.querySelector('[data-y]').onclick = () => { close(); pick(dd, code); }; });
+      (m, close) => { m.querySelector('[data-n]').onclick = () => { close(); scan(); }; m.querySelector('[data-y]').onclick = () => { close(); pick(dd, code, how); }; });
     return;
   }
-  pick(d, code);
+  pick(d, code, how);
 }
-function pick(d, scanTxt) {
+function pick(d, scanTxt, how) {
   const o = S.ord; let l = o.lines.find(x => x.d === d); const r = stOf(d);
-  if (!l) { l = { d: d, fit: r ? String(r[1] || '').toUpperCase() : '', q: z9(), ex: z9(), bo: z9(), scan: String(scanTxt || d).slice(0, 30), at: Date.now() }; o.lines.push(l); }
+  if (!l) { l = { d: d, fit: r ? String(r[1] || '').toUpperCase() : '', q: z9(), ex: z9(), bo: z9(), scan: String(scanTxt || d).slice(0, 30), how: how || '', at: Date.now() }; o.lines.push(l); }
   o.cur = d; o.lastOpen = false; keepOrd(); buzz(15);
   if (S.view !== 'order') orderScreen(); else { $('olw').innerHTML = lastHtml(o); wireLast(); design(); totals(); window.scrollTo(0, 0); }
 }
@@ -425,12 +435,12 @@ function typeBox() {   // owner 29 Dec: the tag will not scan -> the last 3 digi
   modal('<h2>Last 3 digits of the design</h2><input class="in" id="tq" autocomplete="off" inputmode="numeric" style="margin-top:10px;font-size:26px;text-align:center;letter-spacing:.15em"><button type="button" class="lnk xs" id="tabc" style="margin-top:6px">Type letters too</button><div id="tl" class="tg"></div><div class="acts"><button type="button" class="btn ghost" data-n>Cancel</button><button type="button" class="btn" data-y>Open</button></div>',
     (m, close) => { const i = m.querySelector('#tq'), tl = m.querySelector('#tl'); i.focus();
       m.querySelector('#tabc').onclick = () => { i.setAttribute('inputmode', 'text'); i.style.textTransform = 'uppercase'; i.blur(); i.focus(); };
-      i.oninput = () => { const q = i.value.trim().toUpperCase(); const K = Object.keys(S.F.st);
+      i.oninput = () => { const q = i.value.trim().toUpperCase(); const K = Object.keys(fd().st);
         const L = q.length < 2 ? [] : K.filter(d => d.endsWith(q)).concat(K.filter(d => !d.endsWith(q) && d.includes(q))).slice(0, 12);
-        tl.innerHTML = L.map(d => '<button type="button" data-d="' + esc(d) + '"><img data-th="' + esc(d) + '" alt=""><b>' + esc(d) + '</b><span class="xs mut">' + esc(grpOf(d)) + ' · ' + esc(stOf(d)[1]) + '</span>' + (S.F.rdy && S.F.rdy[d] ? '<span class="tag rdy">Ready ' + fmt(S.F.rdy[d]) + '</span>' : '') + '</button>').join('') || (q.length >= 2 ? '<p class="mut sm">No design ends with ' + esc(q) + '.</p>' : '');
+        tl.innerHTML = L.map(d => '<button type="button" data-d="' + esc(d) + '"><img data-th="' + esc(d) + '" alt=""><b>' + esc(d) + '</b><span class="xs mut">' + esc(grpOf(d)) + ' · ' + esc(stOf(d)[1]) + '</span>' + (!PR.on && S.F.rdy && S.F.rdy[d] ? '<span class="tag rdy">Ready ' + fmt(S.F.rdy[d]) + '</span>' : '') + '</button>').join('') || (q.length >= 2 ? '<p class="mut sm">No design ends with ' + esc(q) + '.</p>' : '');
         tl.querySelectorAll('img[data-th]').forEach(im => thumb(im, im.dataset.th));
         tl.querySelectorAll('[data-d]').forEach(b => b.onclick = () => { close(); openDesign(b.dataset.d); }); };
-      const go = () => { const v = i.value.trim().toUpperCase(), K = Object.keys(S.F.st), hit = /^\d+$/.test(v) ? K.filter(d => d.endsWith(v)) : []; if (hit.length === 1) { close(); return openDesign(hit[0]); } if (hit.length > 1) return toast('More than one design: tap its photo'); close(); openDesign(v); };
+      const go = () => { const v = i.value.trim().toUpperCase(), K = Object.keys(fd().st), hit = /^\d+$/.test(v) ? K.filter(d => d.endsWith(v)) : []; if (hit.length === 1) { close(); return openDesign(hit[0]); } if (hit.length > 1) return toast('More than one design: tap its photo'); close(); openDesign(v); };
       m.querySelector('[data-y]').onclick = go; i.onkeydown = e => { if (e.key === 'Enter') go(); }; m.querySelector('[data-n]').onclick = close; });
 }
 async function scan() {
@@ -443,25 +453,25 @@ async function scan() {
   try {
     stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } }); const v = c.querySelector('video'); v.srcObject = stream; await v.play();
     const fm = await BarcodeDetector.getSupportedFormats(), det = new BarcodeDetector({ formats: ['code_128', 'code_39', 'ean_13', 'qr_code', 'code_93', 'itf', 'upc_a', 'data_matrix'].filter(f => fm.includes(f)) });
-    const loop = async () => { if (!alive) return; try { const r = await det.detect(v); if (r.length && r[0].rawValue) { end(); openDesign(r[0].rawValue); return; } } catch (e) { /* next frame */ } setTimeout(loop, 120); };
+    const loop = async () => { if (!alive) return; try { const r = await det.detect(v); if (r.length && r[0].rawValue) { end(); openDesign(r[0].rawValue, 'scan'); return; } } catch (e) { /* next frame */ } setTimeout(loop, 120); };
     loop();
   } catch (e) { end(); typeBox(); }
 }
 
 /* ---------------------------------------------------------------- review */
 function review() {
-  S.view = 'review'; const o = S.ord, L = o.lines.filter(l => linePcs(l)), sets = S.F.sets || {};
+  S.view = 'review'; const o = S.ord, L = o.lines.filter(l => linePcs(l)), sets = fd().sets || {};
   const byFit = {}; L.forEach(l => { const f = l.fit || '–', x = byFit[f] || (byFit[f] = z9()); l.q.forEach((q, i) => { x[i] += q + l.ex[i] + l.bo[i]; }); });
   const share = q => { const t = sum(q); return q.map(x => t ? x / t : 0); };
   const off = l => { const s = setOf(l.d, l.fit); if (!s || !sum(s)) return false; const a = share(l.q.map((q, i) => q + l.ex[i] + l.bo[i])), b = share(s); return sum(a.map((x, i) => Math.abs(x - b[i]))) / 2 > 0.25; };
-  const last = (S.F.last || {})[o.code], G = {}; L.forEach(l => { const k = grpOf(l.d) + ' · ' + (l.fit || '–'); (G[k] = G[k] || [0, 0])[1] += linePcs(l); });
+  const last = (fd().last || {})[o.code], G = {}; L.forEach(l => { const k = grpOf(l.d) + ' · ' + (l.fit || '–'); (G[k] = G[k] || [0, 0])[1] += linePcs(l); });
   if (last) last.lines.forEach(l => { const k = grpOf(l[0]) + ' · ' + (l[1] || '–'); (G[k] = G[k] || [0, 0])[0] += sum(l[2]); });
   const fitRows = Object.keys(byFit).sort().map(f => { const q = byFit[f], s = sets[f]; return '<tr><td><b>' + esc(f) + '</b></td><td>' + q.map((v, i) => v ? SZ[i] + v : '').filter(Boolean).join(' ') + '</td><td class="n"><b>' + (ratioOf(q) || '–') + '</b></td><td class="n mut">' + (s ? ratioOf(s) : '–') + '</td></tr>'; }).join('');
-  app().innerHTML = topBar('Review · ' + o.party, (o.test ? 'TEST · ' : '') + L.length + ' designs · ' + fmt(ordPcs(o)) + ' pcs · ' + rs(ordRs(o)), '<button type="button" class="lnk" id="rback" aria-label="Back to order">‹</button>') +
+  app().innerHTML = topBar('Review · ' + o.party, (PR.on ? 'PRACTICE · ' : o.test ? 'TEST · ' : '') + L.length + ' designs · ' + fmt(ordPcs(o)) + ' pcs · ' + rs(ordRs(o)), '<button type="button" class="lnk" id="rback" aria-label="Back to order">‹</button>') +
     '<div class="wrap">' + meterHtml(o, true) +
-    '<div class="card"><h3>Against last fair</h3><table class="t" style="margin-top:6px"><thead><tr><th>Group · fit</th><th class="n">Last fair</th><th class="n">Now</th></tr></thead><tbody>' +
+    (PR.on ? '' : '<div class="card"><h3>Against last fair</h3><table class="t" style="margin-top:6px"><thead><tr><th>Group · fit</th><th class="n">Last fair</th><th class="n">Now</th></tr></thead><tbody>' +
       (Object.keys(G).sort().map(k => '<tr><td>' + esc(k) + '</td><td class="n">' + fmt(G[k][0]) + '</td><td class="n"><b>' + fmt(G[k][1]) + '</b></td></tr>').join('') || '<tr><td colspan="3" class="mut">Nothing yet.</td></tr>') +
-      '<tr><td><b>Total</b></td><td class="n"><b>' + fmt(last ? last.pcs : 0) + '</b></td><td class="n"><b>' + fmt(ordPcs(o)) + '</b></td></tr></tbody></table></div>' +
+      '<tr><td><b>Total</b></td><td class="n"><b>' + fmt(last ? last.pcs : 0) + '</b></td><td class="n"><b>' + fmt(ordPcs(o)) + '</b></td></tr></tbody></table></div>') +
     '<div class="card"><h3>Size ratio by fit</h3><table class="t" style="margin-top:6px"><thead><tr><th>Fit</th><th>Pieces</th><th class="n">Ratio</th><th class="n">Usual</th></tr></thead><tbody>' + (fitRows || '<tr><td colspan="4" class="mut">Nothing yet.</td></tr>') + '</tbody></table>' +
       '<p class="xs mut" style="margin:6px 0 0">Amber rows: sizes far from the fit\'s usual set. Swipe a row left to remove it; tap to change sizes.</p></div>' +
     '<div class="card" id="rlist" style="padding:4px 10px">' + (L.length ? L.map(l => {
@@ -471,8 +481,8 @@ function review() {
         (sum(l.ex) ? '<span class="tag amb">extra ' + sum(l.ex) + '</span>' : '') + (sum(l.bo) ? '<span class="tag amb">back-order ' + sum(l.bo) + '</span>' : '') + (kind(l.d) === 'ao' ? '<span class="tag ao">as order</span>' : '') + (kind(l.d) === 'nf' ? '<span class="tag red">not in fair list</span>' : '') +
         '</div><div style="text-align:right"><b>' + linePcs(l) + '</b><div class="xs mut">' + rs(linePcs(l) * mrpOf(l.d)) + '</div></div></div></div>';
     }).join('') : '<p class="mut sm" style="padding:10px 0">No designs yet.</p>') + '</div>' +
-    '<p class="xs mut">Nothing goes to the party. The order goes to the office.</p><div class="pad"></div></div>' +
-    '<div class="bar"><div class="in2"><div class="tot"><span><b>' + L.length + '</b> design' + (L.length === 1 ? '' : 's') + ' · <b>' + fmt(ordPcs(o)) + '</b> pcs</span><b>' + rs(ordRs(o)) + '</b></div><div class="row"><button type="button" class="btn" id="rsave"' + (L.length ? '' : ' disabled') + '>Save order</button></div></div></div>';
+    '<p class="xs mut">' + (PR.on ? 'Practice: next you see what was right and wrong.' : 'Nothing goes to the party. The order goes to the office.') + '</p><div class="pad"></div></div>' +
+    '<div class="bar"><div class="in2"><div class="tot"><span><b>' + L.length + '</b> design' + (L.length === 1 ? '' : 's') + ' · <b>' + fmt(ordPcs(o)) + '</b> pcs</span><b>' + rs(ordRs(o)) + '</b></div><div class="row"><button type="button" class="btn" id="rsave"' + (L.length ? '' : ' disabled') + '>' + (PR.on ? 'Finish practice order' : 'Save order') + '</button></div></div></div>';
   pill();
   document.querySelectorAll('img[data-th]').forEach(i => thumb(i, i.dataset.th));
   $('rback').onclick = () => orderScreen(); $('rsave').onclick = saveOrder;
@@ -491,6 +501,7 @@ function swipe(row) {
   inner.addEventListener('click', () => { if (moved) return; S.ord.cur = row.dataset.d; keepOrd(); orderScreen(); });
 }
 async function saveOrder() {
+  if (PR.on || S.ord.prac) return prFinish();   // a practice order never goes near the real ones
   const o = S.ord, lines = [];
   o.lines.forEach(l => { const r = stOf(l.d), src = r ? r[3] : 'Not in list', k = kind(l.d); if (rcOf(l)) l.scan = String(l.scan || l.d).slice(0, 26) + '|RC';
     if (sum(l.q)) lines.push([l.d, l.fit, l.q.slice(), l.scan, k === 'ao' ? 'AS ORDER' : '', src]);
@@ -523,10 +534,10 @@ async function flush() {
   } finally { flushing = false; pill(); if (S.view === 'home') home(); }
 }
 async function draft() {
-  const o = S.ord; if (!o || !S.sess || !o.lines.length || (o.drafted && o.drafted >= o.changed)) return;
+  const o = realOrd(); if (!o || o.prac || !S.sess || !o.lines.length || (o.drafted && o.drafted >= o.changed)) return;
   const at = Date.now(), lines = [];
   o.lines.forEach(l => { if (sum(l.q)) lines.push([l.d, l.fit, l.q, l.scan, '', '']); if (sum(l.ex)) lines.push([l.d, l.fit, l.ex, l.scan, 'EXTRA', '']); if (sum(l.bo)) lines.push([l.d, l.fit, l.bo, l.scan, 'BO', '']); });
-  try { await call('api_fapDraft', o.fair, { pid: o.pid, code: o.code, party: o.party, lines: lines }, status()); if (S.ord === o) { o.drafted = at; DB.put('kv', 'ord', JSON.parse(JSON.stringify(o))).catch(() => {}); } } catch (e) { /* next time */ }
+  try { await call('api_fapDraft', o.fair, { pid: o.pid, code: o.code, party: o.party, lines: lines }, status()); if (realOrd() === o) { o.drafted = at; DB.put('kv', 'ord', JSON.parse(JSON.stringify(o))).catch(() => {}); } } catch (e) { /* next time */ }
 }
 async function balance() {
   if (!S.sess || !S.F || document.hidden) return; const t = Date.now();
