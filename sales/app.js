@@ -1,8 +1,8 @@
 /* Regency Sales (owner 26-27 Dec: 'as fast as possible', one app, the sign-in decides what shows): the salesman's phone app.
    Everything it shows is kept in the phone's own store (IndexedDB) and drawn from there first; the server (Sap.js in the Regency app)
-   is asked in the background. Orders, visits, payment notes and money collected at the shop go into an outbox and are sent when the signal is back. */
+   is asked in the background. Orders, visits, payment notes, papers (drop.js) and money collected at the shop go into an outbox and are sent when the signal is back. */
 'use strict';
-const VER = '2026-12-29d';
+const VER = '2026-12-29f';
 const Q = new URLSearchParams(location.search);
 const API = Q.get('api') || 'https://script.google.com/macros/s/AKfycbwoCvLVjMpwo2BGd6uI_JyBPwTSpCSXsK3ePJZ4EWqN51uE-QhdabSFTRNRWLPjGd0Jbw/exec';
 const TEST = Q.has('test');
@@ -35,7 +35,7 @@ const keepOrd = () => { if (S.ord) keep('ord', JSON.parse(JSON.stringify(S.ord))
 
 /* ---------------------------------------------------------------- server calls (plain text POST: no preflight) */
 async function post(fn, args, ms) {
-  const c = new AbortController(), t = setTimeout(() => c.abort(), ms || 45000);
+  const c = new AbortController(), t = setTimeout(() => c.abort(), ms || (fn === 'api_sapDrop' ? 150000 : 45000));
   try {
     const r = await fetch(API, { method: 'POST', credentials: 'omit', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ fn: fn, args: args }), signal: c.signal });
     const j = await r.json(); setNet(true);
@@ -117,7 +117,8 @@ const IC = {
 const GI = {   // drawn icons, one line weight
   dots: '<circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/>', back: '<path d="M15 5l-7 7 7 7"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>', go: '<path d="M9 5l7 7-7 7"/>', ok: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
   shop: '<path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>', cam: '<path d="M4 8h3.5L9 5.5h6L16.5 8H20v11H4z"/><circle cx="12" cy="13" r="3.3"/>',
-  money: '<path d="M7 5h10M7 9h10M8 5c6 0 6 8 0 8l7 6"/>', stmt: '<path d="M6 3h9l3 3v15H6zM9 10h6M9 14h6M9 18h3"/>', up: '<path d="M4 17l6-6 4 4 6-8M15 7h5v5"/>', ret: '<path d="M8 5L4 9l4 4M4 9h10a5 5 0 0 1 0 10H9"/>', note: '<path d="M4 5h16v11H10l-5 4v-4H4z"/>'
+  money: '<path d="M7 5h10M7 9h10M8 5c6 0 6 8 0 8l7 6"/>', stmt: '<path d="M6 3h9l3 3v15H6zM9 10h6M9 14h6M9 18h3"/>', up: '<path d="M4 17l6-6 4 4 6-8M15 7h5v5"/>', ret: '<path d="M8 5L4 9l4 4M4 9h10a5 5 0 0 1 0 10H9"/>', note: '<path d="M4 5h16v11H10l-5 4v-4H4z"/>',
+  drop: '<path d="M12 3v11M7.5 9.5L12 14l4.5-4.5"/><path d="M4 14v6h16v-6"/>', file: '<path d="M7 3h7l4 4v14H7zM14 3v4h4"/>'
 };
 const ico = k => '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">' + (GI[k] || IC[k]) + '</svg>';
 const NAMES = { today: 'Today', parties: 'Parties', order: 'Order', stock: 'Stock', rs: 'RS stores' };
@@ -179,14 +180,14 @@ const curZone = () => S.zone || (S.D && S.D.sales && S.D.sales.zone) || (S.sess 
 const zoneBar = () => myZones().length > 1 ? '<div class="chips zones" role="group" aria-label="Zone">' + myZones().map(z => '<button type="button" class="chip zsw" data-zz="' + z[0] + '" aria-pressed="' + (curZone() === z[0]) + '">Zone ' + z[0] + '</button>').join('') + '</div>' : '';
 const zoneWord = () => S.sess.user.owner || myZones().length > 1 ? 'zone ' + curZone() : '';
 function wireZones() { document.querySelectorAll('[data-zz]').forEach(b => b.onclick = () => { const z = Number(b.dataset.zz); if (z !== curZone()) setZone(z); }); }
-async function setZone(z) { S.zone = z; keep('zone', z); S.D = await DB.get('kv', 'D' + z).catch(() => null) || null; if (S.zone !== z) return; go(S.tab); refresh(true); }
+async function setZone(z) { S.zone = z; keep('zone', z); S.D = await DB.get('kv', 'D' + z).catch(() => null) || null; if (S.zone !== z) return; await sugLoad(); go(S.tab); refresh(true); }
 
 /* ---------------------------------------------------------------- start: draw from the phone's copy first, then ask the server */
 (async function start() {
   try {
-    const [sess, zone, ob, hist, ord] = await Promise.all([DB.get('kv', 'sess'), DB.get('kv', 'zone'), DB.all('outbox'), DB.get('kv', 'hist'), DB.get('kv', 'ord')]);
-    Object.assign(S, { sess: sess || null, zone: zone || 0, ob: (ob || []).sort((a, b) => a.t - b.t), hist: hist || [], ord: ord || null });
-    if (S.sess) { const [D, Kk, C, cp] = await Promise.all([DB.get('kv', 'D' + S.zone), DB.get('kv', 'K'), DB.get('kv', 'C'), DB.get('kv', 'cpick')]); S.D = D || null; S.K = Kk || null; S.C = C || null; S.cp = cp || []; }
+    const [sess, zone, ob, hist, ord, dr] = await Promise.all([DB.get('kv', 'sess'), DB.get('kv', 'zone'), DB.all('outbox'), DB.get('kv', 'hist'), DB.get('kv', 'ord'), DB.get('kv', 'dr')]);
+    Object.assign(S, { sess: sess || null, zone: zone || 0, ob: (ob || []).sort((a, b) => a.t - b.t), hist: hist || [], ord: ord || null, dr: dr || [] });
+    if (S.sess) { const [D, Kk, C, cp] = await Promise.all([DB.get('kv', 'D' + S.zone), DB.get('kv', 'K'), DB.get('kv', 'C'), DB.get('kv', 'cpick')]); S.D = D || null; S.K = Kk || null; S.C = C || null; S.cp = cp || []; await sugLoad(); }
   } catch (e) { /* private mode: works for this visit only */ }
   if (!S.sess) signIn(); else go(tabs()[0]);
   setInterval(() => { if (S.ob.length) flush(); }, T.out); setInterval(() => refresh(), T.ref);
@@ -251,7 +252,7 @@ function signIn(msg) {
 async function signOut(expired) {
   if (!expired) { if (S.ob.length && !(await ask('Still waiting to send', S.ob.length + ' item(s) have not gone yet. Sign out anyway? They stay on this phone and go after the next sign-in.', 'Sign out', 'Stay'))) return;
     post('api_sapSignOut', [S.sess.token, S.sess.dev]).catch(() => {}); }
-  S.sess = null; S.D = null; S.K = null; S.C = null; S.cp = []; S.cf = null; S.cfor = ''; await DB.del('kv', 'sess'); DB.del('kv', 'C').catch(() => {}); DB.del('kv', 'cpick').catch(() => {}); signIn(expired ? 'Please sign in again.' : '');
+  S.sess = null; S.D = null; S.K = null; S.C = null; S.cp = []; S.cf = null; S.cfor = ''; S.dr = []; DB.del('kv', 'dr').catch(() => {}); await DB.del('kv', 'sess'); DB.del('kv', 'C').catch(() => {}); DB.del('kv', 'cpick').catch(() => {}); sugOut(); signIn(expired ? 'Please sign in again.' : '');
 }
 function moreMenu() {
   const u = S.sess.user, Z = (S.D && S.D.zones) || [];
@@ -293,12 +294,12 @@ function today() {
   const body = zoneBar() +
     '<div class="sh tgt">' + tg('Sale', fmt(m.b), m.t ? 'of ' + fmt(m.t) + ' pcs' : 'pcs this month', pct(m.b, m.t), 'Ordered this month ' + fmt(m.o) + ' pcs' + (m.t ? ' · ' + pct(m.o, m.t) + '%' : '')) +
       tg('Collected', rs(m.c), m.ct ? 'of ' + rs(m.ct) : 'this month', pct(m.c, m.ct), [m.ct && m.cs ? 'Target suggested by the app' : '', m.cf ? '+ ' + rs(m.cf) + ' not yet in Pratham' : ''].filter(Boolean).join(' · ')) + '</div>' +   // owner 27 Dec: slim target strip first (month target v sale); collection target (Ctg.js)
-    '<div class="big2"><button type="button" class="btn" id="tno">' + ico('order') + 'New order</button><button type="button" class="btn ghost" id="tnv">' + ico('shop') + 'Visit</button></div>' +
+    '<div class="big2"><button type="button" class="btn" id="tno">' + ico('order') + 'New order</button><button type="button" class="btn ghost" id="tnv">' + ico('shop') + 'Visit</button></div>' + drBtn() +   // owner 29 Dec: any paper from the road (drop.js)
     '<div class="seg" role="group" aria-label="Today">' + seg('v', plan ? 'Visits today' : 'Visits to make', plan ? vDone + ' / ' + plan.length : sug.length) + seg('d', 'Due this week', W ? W.length : '–') + seg('p', brk.length ? 'Promised · ' + brk.length + ' broken' : 'Promised today', pr.length, brk.length) + '</div>' + list +
     fold('o90', 'Bills over 90 days', o90.length + (o90.length === 1 ? ' party' : ' parties'), o90.length ? o90.slice(0, 15).map(p => prow(p, dueR(p))).join('') + (o90.length > 15 ? '<button type="button" class="more" id="t90">All ' + o90.length + ' in Parties ›</button>' : '') : '', o90.length) +
-    fcToday(L) + rtToday(t) + fold('ord', 'My orders', ordN || 'none', ordersList(), 0);
+    dropToday() + fcToday(L) + rtToday(t) + fold('ord', 'My orders', ordN || 'none', ordersList(), 0);
   page('Today', (s.name || u.name) + (zoneWord() ? ' · ' + zoneWord() : ''), body);
-  wireZones(); wireRows(); wirePlan(); wireDue(); wireFold(); if ($('t90')) $('t90').onclick = () => { S.pf = 'o90'; go('parties'); };
+  wireZones(); wireRows(); wirePlan(); wireDue(); wireFold(); wireDrop(); if ($('t90')) $('t90').onclick = () => { S.pf = 'o90'; go('parties'); };
   document.querySelectorAll('[data-tt]').forEach(b => b.onclick = () => { S.tt = b.dataset.tt; const y = window.scrollY; today(); window.scrollTo(0, y); });
   $('tno').onclick = () => go('order'); $('tnv').onclick = visitPick;
 }
@@ -460,6 +461,7 @@ async function party(code, noFetch) {
       '<div class="big2"><button type="button" class="btn" id="yo">' + ico('order') + 'Take order</button><button type="button" class="btn ghost" id="yv">' + ico('shop') + 'Record visit</button></div>' +
       (nd ? '<div class="band sm"><b>' + rs(nd[0]) + ' more this year = ' + nd[1] + '% turnover discount</b>' + (nd[3] ? ' · group ' + esc(nd[3]) : '') + '</div>' : '') +
       '<div class="gr3">' + ab('yc', 'money', 'Collect payment') + ab('ys', 'stmt', 'Send statement') + (nd ? ab('yt', 'up', 'Send nudge') : '') + ab('yk', 'stock', 'Share designs') + (rtOn() ? ab('yr', 'ret', 'Ask for a return') : '') + (u.follow ? ab('yn', 'note', 'Note / promise') : '') + '</div>' +
+      sugParty(p) +
       (rtOn() ? (h => h ? '<div class="sh">' + h + '</div>' : '')(rtRows(rtMine().filter(q => q[2] === p[0]), 'Returns asked', p[0])) : '') +
       (p[8] ? '<div class="band sm">Last visit ' + dm(p[8][0]) + (p[8][2] ? ' · ' + esc(p[8][2]) : '') + '</div>' : '') +
       '<div class="sh"><div class="sec"><h3>Unpaid bills<small>' + (x ? x.open.length : bills.length) + '</small></h3></div>' + (bills.length ? '<table class="t"><thead><tr><th>Bill</th><th>Date</th><th class="n">Balance</th><th class="n">Days</th></tr></thead><tbody>' +
@@ -467,7 +469,7 @@ async function party(code, noFetch) {
       (x && x.months && x.months.length ? '<div class="sh"><div class="sec"><h3>Sale this year<small>v last year</small></h3></div><table class="t"><tbody>' + x.months.map(m => '<tr><td>' + esc(m[0]) + '</td><td class="n">' + rs(m[1]) + '</td><td class="n mut">' + rs(m[2]) + '</td></tr>').join('') + '</tbody></table></div>' : '') +
       (x ? '' : '<p class="xs mut" style="margin-top:10px">' + (S.net ? 'Bringing the full party sheet…' : 'Full party sheet when online.') + '</p>'),
       '', '<button type="button" class="lnk" id="yb" aria-label="Back">' + ico('back') + '</button>');
-    $('yk').onclick = () => { S.cfor = p[0]; S.stv = ''; go('stock'); }; $('yb').onclick = () => go(from); $('yo').onclick = () => startOrder(p[0]); $('yv').onclick = () => visitBox(p); $('yc').onclick = () => collectBox(p); if ($('yr')) $('yr').onclick = () => returnBox(p); if ($('yn')) $('yn').onclick = () => noteBox(p); $('ys').onclick = () => sendStmt(p[0]); if ($('yt')) $('yt').onclick = () => nudgeBox(p);
+    sugPartyWire(p); $('yk').onclick = () => { S.cfor = p[0]; S.stv = ''; go('stock'); }; $('yb').onclick = () => go(from); $('yo').onclick = () => startOrder(p[0]); $('yv').onclick = () => visitBox(p); $('yc').onclick = () => collectBox(p); if ($('yr')) $('yr').onclick = () => returnBox(p); if ($('yn')) $('yn').onclick = () => noteBox(p); $('ys').onclick = () => sendStmt(p[0]); if ($('yt')) $('yt').onclick = () => nudgeBox(p);
   };
   const kx = 'pty' + code, have = await DB.get('kv', kx).catch(() => null); draw(have); if (noFetch) return; window.scrollTo(0, 0);
   try { const x = await call('api_sapParty', code); keep(kx, x); if ($('yb') && S.cur && S.cur.c === code) draw(x); } catch (e) { if (e.srv && $('yb')) toast(e.message); }
@@ -596,14 +598,16 @@ function redrawParty(c) { if ($('yb') && S.cur && S.cur.c === c) party(c, true);
 let flushing = false;
 async function flush() {
   if (flushing || !S.sess || !S.ob.length) return; flushing = true;
-  const FN = { order: 'api_sapOrder', visit: 'api_sapVisit', note: 'api_sapNote', cheque: 'api_sapCheque', collect: 'api_sapCollect', ret: 'api_sapReturn' };
+  const FN = { order: 'api_sapOrder', visit: 'api_sapVisit', note: 'api_sapNote', cheque: 'api_sapCheque', collect: 'api_sapCollect', ret: 'api_sapReturn', drop: 'api_sapDrop', dparty: 'api_sapDropParty', share: 'api_sapShare' };
   try {
     for (const it of S.ob.slice()) {
       const here = () => !it.zone || it.zone === curZone();   // the copy on screen is that zone's
-      const args = it.kind === 'note' || it.kind === 'ret' ? [it.x] : [it.x, it.zone];
+      let args = it.kind === 'note' || it.kind === 'ret' || it.kind === 'dparty' ? [it.x] : [it.x, it.zone];
+      if (it.kind === 'drop') try { args = [await dropArgs(it.x)]; } catch (e) { continue; }   // two pages become one PDF: that needs the internet once
       let r; try { r = await call(FN[it.kind], ...args); } catch (e) { if (!e.srv) break; r = { error: e.message }; }
       if (r && r.error) { it.err = r.error; await DB.put('outbox', it.pid, it); continue; }
       await DB.del('outbox', it.pid); S.ob = S.ob.filter(x => x.pid !== it.pid);
+      if (it.kind === 'drop') dropGot(it, r);
       if (it.kind === 'order' && S.D && S.D.sales) { const o = it.o; S.D.sales.orders = S.D.sales.orders || []; if (here() && !S.D.sales.orders.some(x => x[0] === r.no)) S.D.sales.orders.unshift([r.no, todayIso(), o.pc, o.party, 'Sent', r.pcs, ordMrp(o), r.hold ? 1 : 0]); bump();
         if (r.hold) notice('Order ' + r.no + ' is on hold', r.hold + ' Niraj or the owner will tell you.'); else toast('Order ' + r.no + ' sent ✓'); }
       if (it.kind === 'visit' && it.x.plan && r && !r.again) { const L = ((S.D && S.D.sales && S.D.sales.plan) || {}).list || [], x = L.find(y => y[0] === it.x.c); if (x && r.m !== '' && r.m != null) { x[6] = r.m; bump(); }
@@ -655,8 +659,8 @@ function wireStock(inOrder, redo) {
 }
 function stock() {   // opens on the catalogue (cat.js); the full fresh list is one tap away
   if (S.stv !== 'all' || !(S.sess.user.zone || S.sess.user.owner)) return catalogue();
-  page('Stock', 'Fresh stock with photos', '<div class="seg" role="group" aria-label="Stock"><button type="button" class="sgb" id="scg">Catalogue</button><button type="button" class="sgb" aria-pressed="true">All fresh stock</button></div>' + stockBody(false));
-  $('scg').onclick = () => { S.stv = ''; go('stock'); }; wireStock(false, stock);
+  page('Stock', 'Fresh stock with photos', catSeg('all') + stockBody(false));
+  catSegWire(); wireStock(false, stock);
 }
 function designBox(d, inOrder) {
   const r = des(d); if (!r) return; S.modalOpen = true;
@@ -701,6 +705,7 @@ function startOrder(code) {
   if (!S.ord || S.ord.pc !== code) { S.ord = { pid: pid('P'), pc: p[0], party: p[1], di: p[9] || 0, note: '', lines: [], z: myZones().length > 1 ? curZone() : 0 }; keepOrd(); }
   go('order');
 }
+const obarT = o => '<b>' + o.lines.length + '</b> ' + (o.lines.length === 1 ? 'design' : 'designs') + ' · <b>' + fmt(ordPcs(o)) + '</b> pcs<br><span class="mut">' + rs(ordMrp(o)) + ' at MRP</span>';
 function order() {
   if (!S.D || !S.D.sales) return page('Order', '', loading());
   if (!S.ord) {   // pick the party first
@@ -712,10 +717,11 @@ function order() {
     $('oq').oninput = show; show(); return;
   }
   const o = S.ord, p = pty(o.pc), warn = p && p[4] > 90 ? '<div class="band sm att">' + rs(p[3]) + ' due · oldest bill ' + p[4] + ' days. The order is still taken.</div>' : '';
-  page(p ? shortN(p) : o.party, 'Order · tap a design', warn + stockBody(true),
-    '<div class="obar"><div class="in2"><div style="flex:1" class="sm"><b>' + o.lines.length + '</b> designs · <b>' + fmt(ordPcs(o)) + '</b> pcs<br><span class="mut">' + rs(ordMrp(o)) + ' at MRP</span></div><button type="button" class="btn" id="orv"' + (o.lines.length ? '' : ' disabled') + '>Review ›</button></div></div><div style="height:70px"></div>',
+  page(p ? shortN(p) : o.party, 'Order · tap a design', warn + sugSeg(o) + (sugOn(o) ? sugBody(o) : stockBody(true)),
+    '<div class="obar"><div class="in2"><div style="flex:1" class="sm" id="obt">' + obarT(o) + '</div><button type="button" class="btn" id="orv"' + (o.lines.length ? '' : ' disabled') + '>Review ›</button></div></div><div style="height:70px"></div>',
     '<button type="button" class="lnk" id="ox" aria-label="Close order">' + ico('x') + '</button>');
-  wireStock(true, order); $('orv').onclick = review;
+  sugSegWire(); if (sugOn(o)) sugWire(o); else wireStock(true, order);
+  $('orv').onclick = review;
   $('ox').onclick = async () => { if (o.lines.length && !(await ask('Drop this order?', o.lines.length + ' design(s) for ' + o.party + ' will be dropped.', 'Drop', 'Keep'))) return; S.ord = null; keepOrd(); order(); };
 }
 function review() {
