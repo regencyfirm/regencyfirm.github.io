@@ -2,7 +2,7 @@
    Everything it shows is kept in the phone's own store (IndexedDB) and drawn from there first; the server (Sap.js in the Regency app)
    is asked in the background. Orders, visits, payment notes, papers (drop.js) and money collected at the shop go into an outbox and are sent when the signal is back. */
 'use strict';
-const VER = '2026-12-29g';
+const VER = '2026-12-30s';
 const Q = new URLSearchParams(location.search);
 const API = Q.get('api') || 'https://script.google.com/macros/s/AKfycbwoCvLVjMpwo2BGd6uI_JyBPwTSpCSXsK3ePJZ4EWqN51uE-QhdabSFTRNRWLPjGd0Jbw/exec';
 const TEST = Q.has('test');
@@ -101,7 +101,7 @@ document.head.insertAdjacentHTML('beforeend', '<style>' + [
   '.zones{display:grid;grid-auto-flow:column;grid-auto-columns:1fr}.big2{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:0 0 14px}.big2 .btn{padding:14px 8px;font-size:16px;border-radius:14px}',
   '.seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;background:#e4e6ef;border-radius:14px;padding:3px;margin:0 0 10px}.sgb{min-height:52px;border-radius:11px;font-size:13px;font-weight:600;color:var(--mut);line-height:1.2;padding:4px 2px}.sgn{display:block;font-size:17px;font-weight:700;color:var(--ink);font-variant-numeric:tabular-nums}.sgb[aria-pressed=true]{background:#fff;color:var(--navy);box-shadow:0 1px 3px rgba(18,18,18,.12)}.sgb[aria-pressed=true] .sgn{color:var(--navy)}.sgb .sgn.att{color:var(--deep)}',
   '.lh{font-size:12px;color:var(--mut);margin:10px 0 0}',
-  '.vpr{min-height:64px;padding:8px 0}.vpm{min-height:44px}.vpk{min-width:92px}',
+  '.vpo{flex:none;width:16px;text-align:right;font-size:13px;font-weight:700;color:var(--mut);font-variant-numeric:tabular-nums}.vpf{display:flex;justify-content:space-between;gap:8px;border-top:1px solid var(--line)}.vpr{min-height:64px;padding:8px 0}.vpm{min-height:44px}.vpk{min-width:92px}',
   '.fold{background:#fff;border-radius:16px;margin:0 0 8px;box-shadow:0 1px 2px rgba(18,18,18,.05)}.fold summary{display:flex;align-items:center;gap:8px;min-height:54px;padding:0 14px;cursor:pointer;list-style:none;border-radius:16px}.fold summary::-webkit-details-marker{display:none}.fold h3{flex:1;min-width:0}.fold .fv{font-size:14px;font-weight:700;font-variant-numeric:tabular-nums}.fold .ic{width:18px;height:18px;color:var(--mut)}.fold[open] summary .ic{transform:rotate(90deg)}.fb{padding:0 14px 6px;border-top:1px solid var(--line)}.fb .row:last-child{border-bottom:0}',
   '.due{display:flex;align-items:baseline;justify-content:space-between;gap:10px;padding:10px 0 8px}.due b{font-size:28px;letter-spacing:-.02em;font-variant-numeric:tabular-nums}.due span{font-size:13px;color:var(--mut)}.due span.att{color:var(--deep)}.tri{display:grid;grid-template-columns:repeat(3,1fr);border-top:1px solid var(--line);padding:9px 0 8px}.tri>div+div{border-left:1px solid var(--line);padding-left:10px}.tri small{display:block;font-size:12px;color:var(--mut)}.tri b{font-size:16px;font-variant-numeric:tabular-nums}',
   '.gr3{display:grid;grid-template-columns:repeat(auto-fit,minmax(96px,1fr));gap:8px;margin:0 0 12px}.ab{background:#fff;border-radius:14px;min-height:68px;padding:9px 4px;font-size:13px;font-weight:600;color:var(--navy);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;box-shadow:0 1px 2px rgba(18,18,18,.05)}.ab:active,.row:active,.vpm:active{background:#f1f0fb}',
@@ -187,7 +187,7 @@ async function setZone(z) { S.zone = z; keep('zone', z); S.D = await DB.get('kv'
   try {
     const [sess, zone, ob, hist, ord, dr] = await Promise.all([DB.get('kv', 'sess'), DB.get('kv', 'zone'), DB.all('outbox'), DB.get('kv', 'hist'), DB.get('kv', 'ord'), DB.get('kv', 'dr')]);
     Object.assign(S, { sess: sess || null, zone: zone || 0, ob: (ob || []).sort((a, b) => a.t - b.t), hist: hist || [], ord: ord || null, dr: dr || [] });
-    if (S.sess) { const [D, Kk, C, cp] = await Promise.all([DB.get('kv', 'D' + S.zone), DB.get('kv', 'K'), DB.get('kv', 'C'), DB.get('kv', 'cpick')]); S.D = D || null; S.K = Kk || null; S.C = C || null; S.cp = cp || []; await sugLoad(); }
+    if (S.sess) { const [D, Kk, C, cp] = await Promise.all([DB.get('kv', 'D' + S.zone), DB.get('kv', 'K'), DB.get('kv', 'C'), DB.get('kv', 'cpick')]); S.D = D || null; S.K = Kk || null; S.C = C || null; S.cp = cp || []; await Promise.all([sugLoad(), trvLoad()]); }
   } catch (e) { /* private mode: works for this visit only */ }
   if (!S.sess) signIn(); else go(tabs()[0]);
   setInterval(() => { if (S.ob.length) flush(); }, T.out); setInterval(() => refresh(), T.ref);
@@ -205,7 +205,7 @@ async function refresh(force) {
     if (S.zone !== z) { keep('D' + z, D); more = true; return; }   // he switched while it was loading: this copy is kept for that zone, the new one is asked for
     planKeep(S.D, D); S.D = D; S.sess.user = D.user; keep('sess', S.sess); bump();
     if (D.user.zone || D.user.owner) { const k = await call('api_sapStock').catch(() => null); if (k && k.rows) { S.K = k; keep('K', k); } }
-    S.cerr = ''; await catFetch();
+    trvFetch(); S.cerr = ''; await catFetch();
     if (!S.modalOpen && !document.querySelector('.cmd')) redraw();
   } catch (e) { if (e.srv && S.zone && /not one of yours/i.test(e.message)) { S.zone = 0; keep('zone', 0); more = true; } else if (e.srv) toast(e.message); } finally { S.busy = false; asOf(); if (more && S.sess) refresh(true); }
   return u;
@@ -221,6 +221,7 @@ function redraw() {
   if (!S.sess) return; const t = S.tab || tabs()[0];
   if (S.cur && S.cur.k === 'party') return party(S.cur.c, true);
   if (S.cur && S.cur.k === 'review' && S.ord) return review();
+  if (S.cur && S.cur.k === 'trv') return trvPage();
   ({ today: today, parties: parties, order: order, stock: stock, rs: rsTab })[t]();
 }
 function page(title, sub, body, extra, left) {
@@ -232,11 +233,11 @@ function loading() { return S.D ? '' : '<div class="skel b"></div><div class="sk
 /* ---------------------------------------------------------------- sign in */
 function signIn(msg) {
   S.tab = 'signin';
-  app().innerHTML = topBar('Regency Sales', 'Your parties, orders and stock', '', ' ') + '<div class="wrap"><h1 style="margin:12px 0 4px">Sign in</h1><p class="mut sm">Same login ID and PIN as the Regency app. The phone stays signed in for 5 days.</p>' +
+  app().innerHTML = topBar('Regency Sales', 'Your parties, orders and stock', '', ' ') + '<div class="wrap">' + wBar() + '<h1 style="margin:12px 0 4px">Sign in</h1><p class="mut sm">Same login ID and PIN as the Regency app. The phone stays signed in for 5 days.</p>' +
     '<label class="sm mut" for="sid">Login ID</label><input class="in" id="sid" autocomplete="username" autocapitalize="none" style="margin:4px 0 12px">' +
     '<label class="sm mut" for="spin">PIN</label><input class="in" id="spin" type="password" inputmode="numeric" autocomplete="current-password" style="margin:4px 0 16px">' +
     '<p class="warn sm" id="serr">' + esc(msg || '') + '</p><button type="button" class="btn" id="sgo">Sign in</button></div>';
-  pill();
+  pill(); wWire(document, () => signIn(msg));
   const run = async () => {
     const b = $('sgo'); b.disabled = true; b.textContent = 'Signing in…'; $('serr').textContent = '';
     try {
@@ -253,17 +254,17 @@ async function signOut(expired) {
   if (!expired) { if (S.ob.length && !(await ask('Still waiting to send', S.ob.length + ' item(s) have not gone yet. Sign out anyway? They stay on this phone and go after the next sign-in.', 'Sign out', 'Stay'))) return;
     post('api_sapSignOut', [S.sess.token, S.sess.dev]).catch(() => {}); }
   rspForget();   // RS stores (rs.js): pay, drafts, mobiles
-  S.sess = null; S.D = null; S.K = null; S.C = null; S.cp = []; S.cf = null; S.cfor = ''; S.dr = []; DB.del('kv', 'dr').catch(() => {}); await DB.del('kv', 'sess'); DB.del('kv', 'C').catch(() => {}); DB.del('kv', 'cpick').catch(() => {}); sugOut(); signIn(expired ? 'Please sign in again.' : '');
+  S.sess = null; S.D = null; S.K = null; S.C = null; S.cp = []; S.cf = null; S.cfor = ''; S.dr = []; DB.del('kv', 'dr').catch(() => {}); await DB.del('kv', 'sess'); DB.del('kv', 'C').catch(() => {}); DB.del('kv', 'cpick').catch(() => {}); sugOut(); trvOut(); signIn(expired ? 'Please sign in again.' : '');
 }
 function moreMenu() {
   const u = S.sess.user, Z = (S.D && S.D.zones) || [];
-  modal('<h2>' + esc(u.name) + '</h2><p class="mut sm">' + esc(u.role) + (zoneWord() ? ' · ' + zoneWord() : u.zone ? ' · zone ' + u.zone : '') + ' · app ' + VER + '</p>' +
+  modal('<h2>' + esc(u.name) + '</h2><p class="mut sm">' + esc(u.role) + (zoneWord() ? ' · ' + zoneWord() : u.zone ? ' · zone ' + u.zone : '') + ' · app ' + VER + '</p>' + wBar() + (tvOn() ? '<button type="button" class="btn ghost" data-tv style="margin:0 0 4px">Travel claim</button>' : '') +
     (u.owner && Z.length ? '<p class="sm" style="margin:12px 0 6px"><b>Show zone</b></p><div class="chips">' + Z.map(z => '<button type="button" class="chip" data-z="' + z[0] + '" aria-pressed="' + ((S.zone || S.D.sales && S.D.sales.zone) === z[0]) + '">' + z[0] + ' · ' + esc(z[1]) + '</button>').join('') + '</div>' : '') +
     (S.ob.length ? '<p class="sm" style="margin:12px 0 4px"><b>Waiting to send</b></p>' + S.ob.map(x => '<div class="row"><div class="m"><b>' + esc(x.label) + '</b><span class="xs ' + (x.err ? 'att' : 'mut') + '">' + esc(x.err || 'Goes when the signal is back') + '</span></div>' + (x.err ? '<button type="button" class="lnk sm" data-drop="' + esc(x.pid) + '">Remove</button>' : '') + '</div>').join('') : '') +
     '<button type="button" class="btn ghost" data-g style="margin-top:12px">How to use the app (guides)</button>' +
     '<div class="acts"><button type="button" class="btn ghost" data-o>Sign out</button><button type="button" class="btn" data-c>Close</button></div>',
   (m, close) => {
-    m.querySelector('[data-c]').onclick = close; m.querySelector('[data-o]').onclick = () => { close(); signOut(); }; m.querySelector('[data-g]').onclick = () => { close(); guides(); };
+    m.querySelector('[data-c]').onclick = close; m.querySelector('[data-o]').onclick = () => { close(); signOut(); }; m.querySelector('[data-g]').onclick = () => { close(); guides(); }; wWire(m, () => { close(); redraw(); moreMenu(); }); if (m.querySelector('[data-tv]')) m.querySelector('[data-tv]').onclick = () => { close(); window.scrollTo(0, 0); trvPage(); };
     m.querySelectorAll('[data-z]').forEach(b => b.onclick = () => { close(); setZone(Number(b.dataset.z)); });
     m.querySelectorAll('[data-drop]').forEach(b => b.onclick = async () => { if (!(await ask('Remove it?', 'It was refused by the server and will not be sent.', 'Remove', 'Keep'))) return; await DB.del('outbox', b.dataset.drop); S.ob = S.ob.filter(x => x.pid !== b.dataset.drop); close(); pill(); redraw(); });
   });
@@ -298,9 +299,9 @@ function today() {
     '<div class="big2"><button type="button" class="btn" id="tno">' + ico('order') + 'New order</button><button type="button" class="btn ghost" id="tnv">' + ico('shop') + 'Visit</button></div>' + drBtn() +   // owner 29 Dec: any paper from the road (drop.js)
     '<div class="seg" role="group" aria-label="Today">' + seg('v', plan ? 'Visits today' : 'Visits to make', plan ? vDone + ' / ' + plan.length : sug.length) + seg('d', 'Due this week', W ? W.length : '–') + seg('p', brk.length ? 'Promised · ' + brk.length + ' broken' : 'Promised today', pr.length, brk.length) + '</div>' + list +
     fold('o90', 'Bills over 90 days', o90.length + (o90.length === 1 ? ' party' : ' parties'), o90.length ? o90.slice(0, 15).map(p => prow(p, dueR(p))).join('') + (o90.length > 15 ? '<button type="button" class="more" id="t90">All ' + o90.length + ' in Parties ›</button>' : '') : '', o90.length) +
-    dropToday() + fcToday(L) + rtToday(t) + fold('ord', 'My orders', ordN || 'none', ordersList(), 0);
+    trvLine() + dropToday() + fcToday(L) + rtToday(t) + fold('ord', 'My orders', ordN || 'none', ordersList(), 0);
   page('Today', (s.name || u.name) + (zoneWord() ? ' · ' + zoneWord() : ''), body);
-  wireZones(); wireRows(); wirePlan(); wireDue(); wireFold(); wireDrop(); if ($('t90')) $('t90').onclick = () => { S.pf = 'o90'; go('parties'); };
+  wireZones(); wireRows(); wirePlan(); wireDue(); wireFold(); wireDrop(); trvWire(); if ($('t90')) $('t90').onclick = () => { S.pf = 'o90'; go('parties'); };
   document.querySelectorAll('[data-tt]').forEach(b => b.onclick = () => { S.tt = b.dataset.tt; const y = window.scrollY; today(); window.scrollTo(0, y); });
   $('tno').onclick = () => go('order'); $('tnv').onclick = visitPick;
 }
@@ -311,11 +312,14 @@ function fold(k, title, v, body, att) {
 }
 function wireFold() { document.querySelectorAll('[data-fo]').forEach(d => d.ontoggle = () => { S.fo[d.dataset.fo] = d.open; }); }
 function visitPick() {   // Visit on Today: pick the shop, then the same visit box as on the party; today's planned shops come first
-  const on = ((S.D.sales.plan || {}).list || []).filter(x => !x[4]).map(x => x[0]), L = P().slice().sort((a, b) => (on.indexOf(b[0]) >= 0) - (on.indexOf(a[0]) >= 0) || String(a[1]).localeCompare(String(b[1])));
-  modal('<h2>Visit: which shop?</h2><input class="in" id="vq" placeholder="Find a party or town" autocomplete="off" style="margin:10px 0 4px"><div id="vl"></div><div class="acts"><button type="button" class="btn ghost" data-n>Close</button></div>', (m, close) => {
+  const on = ((S.D.sales.plan || {}).list || []).filter(x => !x[4]).map(x => x[0]); pickParty('Visit: which shop?', on, [], visitBox);
+}
+function pickParty(title, on, off, then) {   // on = shown first, marked as in today's plan; off = left out
+  const L = P().filter(p => !off.includes(p[0])).sort((a, b) => (on.indexOf(b[0]) >= 0) - (on.indexOf(a[0]) >= 0) || String(a[1]).localeCompare(String(b[1])));
+  modal('<h2>' + title + '</h2><input class="in" id="vq" placeholder="Find a party or town" autocomplete="off" style="margin:10px 0 4px"><div id="vl"></div><div class="acts"><button type="button" class="btn ghost" data-n>Close</button></div>', (m, close) => {
     const show = () => { const q = m.querySelector('#vq').value.trim().toUpperCase(), R = L.filter(p => !q || (p[0] + ' ' + p[1] + ' ' + p[2]).toUpperCase().includes(q)).slice(0, 40);
-      m.querySelector('#vl').innerHTML = R.map(p => '<button type="button" class="row" data-v="' + esc(p[0]) + '"><div class="m"><b>' + esc(shortN(p)) + '</b><span class="xs mut">' + esc(p[2] || '') + (on.indexOf(p[0]) >= 0 ? ' · in today\'s plan' : '') + '</span></div>' + ico('go') + '</button>').join('') || '<p class="sm mut">No party matches.</p>';
-      m.querySelectorAll('[data-v]').forEach(b => b.onclick = () => { close(); visitBox(pty(b.dataset.v)); }); };
+      m.querySelector('#vl').innerHTML = R.map(p => '<button type="button" class="row" data-v="' + esc(p[0]) + '"><div class="m"><b>' + esc(shortN(p)) + '</b><span class="xs mut">' + [esc(p[2] || ''), on.indexOf(p[0]) >= 0 ? 'in today\'s plan' : ''].filter(Boolean).join(' · ') + '</span></div>' + ico('go') + '</button>').join('') || '<p class="sm mut">No party matches.</p>';
+      m.querySelectorAll('[data-v]').forEach(b => b.onclick = () => { close(); then(pty(b.dataset.v)); }); };
     m.querySelector('#vq').oninput = show; m.querySelector('[data-n]').onclick = close; show(); });
 }
 /* Due this week (owner 29 Dec): bills falling due Monday-Sunday (bill date + the party's credit days), oldest first; Send statement on each */
@@ -397,22 +401,34 @@ function planBox(s, t) {
   if (!P || !P.list || !P.list.length) return more;
   if (t !== todayIso()) return '<div class="sh"><p class="sm mut">Today\'s visit plan comes when the phone is online.</p></div>';
   const L = P.list, done = L.filter(x => x[4]).length, dist = m => m == null ? '' : ' · ' + (m >= 1000 ? (m / 1000).toFixed(1) + ' km' : m + ' m') + ' from the shop';
-  return '<div class="sh"><p class="lh">' + done + ' of ' + L.length + ' done' + (P.by ? ' · plan by ' + esc(P.by) : ' · suggested by the app') + '</p>' + L.map(x => '<div class="vpr"><button type="button" class="vpm" data-p="' + esc(x[0]) + '"><span class="vpn">' + esc(String(x[1]).split(' - ')[0]) + (x[3] ? ' <span class="tag red">On hold</span>' : '') + '</span><span class="xs mut">' + esc(x[2] || '') + dist(x[6]) + '</span></button>' +
+  const ask = waiting('ask').filter(x => x.x.d === t && !(P.ask || []).some(a => a[0] === x.x.c)).map(x => [x.x.c, x.x.n, 'Asked']).concat(P.ask || []), next = L.filter(x => !x[4]), show = S.pvA || L.length <= PLAN_N_ ? L : next.slice(0, PLAN_N_);
+  return '<div class="sh"><p class="lh">' + done + ' of ' + L.length + ' done' + (P.by ? ' · plan by ' + esc(P.by) : ' · suggested by the app') + '</p>' + show.map(x => '<div class="vpr"><span class="vpo">' + (L.indexOf(x) + 1) + '</span><button type="button" class="vpm" data-p="' + esc(x[0]) + '"><span class="vpn">' + esc(String(x[1]).split(' - ')[0]) + (x[3] ? ' <span class="tag red">On hold</span>' : '') + '</span><span class="xs mut">' + esc(x[2] || '') + dist(x[6]) + '</span></button>' +
       '<button type="button" class="vpk' + (x[4] ? ' on' : '') + '" data-vk="' + esc(x[0]) + '"' + (x[4] ? ' disabled' : '') + '>' + (x[4] ? '✓ Visited' : 'Visited') + '</button></div>').join('') +
+    ask.map(a => '<div class="vpr"><div class="vpm"><span class="vpn">' + esc(String(a[1]).split(' - ')[0]) + '</span><span class="xs mut">' + (a[2] === 'Asked' ? 'Asked Niraj to add it' : 'Niraj: not today') + '</span></div></div>').join('') +
+    '<div class="vpf">' + (L.length > PLAN_N_ ? '<button type="button" class="lnk sm" id="vpa">' + (S.pvA ? 'Show less' : 'Show all ' + L.length) + '</button>' : '<span></span>') + '<button type="button" class="lnk sm" id="vpq">+ Ask to add a party</button></div>' +
     (planOn() ? '' : '<button type="button" class="lnk xs" id="vgeo" style="min-height:44px">The place is not saved on this phone: turn it on</button>') + more + '</div>';
+}
+const PLAN_N_ = 5, planRow = c => ((S.D && S.D.sales && S.D.sales.plan || {}).list || []).find(x => x[0] === c);
+function planAsk() {   // one more shop for today: Niraj adds it on Sales > Visit plans
+  const P1 = S.D.sales.plan, off = P1.list.map(x => x[0]).concat((P1.ask || []).map(x => x[0]), waiting('ask').map(x => x.x.c));
+  pickParty('Ask to add: which shop?', [], off, async p => { await queue('ask', { pid: pid('A'), c: p[0], n: p[1], d: todayIso() }, 'Plan · ' + shortN(p)); toast(S.net ? 'Sent to Niraj' : 'Goes to Niraj when the signal is back'); if (S.tab === 'today' && !S.cur) today(); });
 }
 function geoNow() {
   return new Promise(ok => { if (!navigator.geolocation || !planOn()) return ok(null);
     navigator.geolocation.getCurrentPosition(p => ok([p.coords.latitude, p.coords.longitude]), e => { if (e && e.code === 1) try { localStorage.setItem('rg_geo', 'no'); } catch (x) { /* private mode */ } ok(null); },
       { enableHighAccuracy: true, timeout: TEST ? 1500 : 10000, maximumAge: 60000 }); });
 }
+function planTick(c, note) {   // looked up afresh: new data may have come while the phone looked for the place
+  const x = planRow(c), p = pty(c); if (x) x[4] = 1; if (p) p[8] = [todayIso(), 'N', note]; bump();
+}
 function wirePlan() {
+  if ($('vpa')) $('vpa').onclick = () => { S.pvA = !S.pvA; today(); }; if ($('vpq')) $('vpq').onclick = planAsk;
   const g = $('vgeo'); if (g) g.onclick = () => { try { localStorage.removeItem('rg_geo'); } catch (x) { /* private mode */ } today(); };
   document.querySelectorAll('[data-vk]').forEach(b => b.onclick = async () => {
     const L = (S.D.sales.plan || {}).list || [], x = L.find(y => y[0] === b.dataset.vk); if (!x || x[4]) return;
     b.disabled = true; b.textContent = 'Saving…'; const at = await geoNow();
     await queue('visit', { pid: pid('V'), c: x[0], note: '', plan: 1, lat: at ? at[0] : '', lng: at ? at[1] : '', d: todayIso() }, 'Visit · ' + String(x[1]).split(' - ')[0]);
-    x[4] = 1; const p = pty(x[0]); if (p) p[8] = [todayIso(), 'N', 'Visited (plan)']; bump(); buzz(20);
+    planTick(x[0], 'Visited (plan)'); buzz(20);
     toast(at ? 'Visit saved with the place · sending' : 'Visit saved (no place) · sending'); if (S.tab === 'today' && !S.cur) today();
   });
 }
@@ -472,7 +488,8 @@ async function party(code, noFetch) {
       '', '<button type="button" class="lnk" id="yb" aria-label="Back">' + ico('back') + '</button>');
     sugPartyWire(p); $('yk').onclick = () => { S.cfor = p[0]; S.stv = ''; go('stock'); }; $('yb').onclick = () => go(from); $('yo').onclick = () => startOrder(p[0]); $('yv').onclick = () => visitBox(p); $('yc').onclick = () => collectBox(p); if ($('yr')) $('yr').onclick = () => returnBox(p); if ($('yn')) $('yn').onclick = () => noteBox(p); $('ys').onclick = () => sendStmt(p[0]); if ($('yt')) $('yt').onclick = () => nudgeBox(p);
   };
-  const kx = 'pty' + code, have = await DB.get('kv', kx).catch(() => null); draw(have); if (noFetch) return; window.scrollTo(0, 0);
+  const kx = 'pty' + code, have = await DB.get('kv', kx).catch(() => null); if (!S.cur || S.cur.c !== code) return;   // left the page meanwhile: never draw over the next one
+  draw(have); if (noFetch) return; window.scrollTo(0, 0);
   try { const x = await call('api_sapParty', code); keep(kx, x); if ($('yb') && S.cur && S.cur.c === code) draw(x); } catch (e) { if (e.srv && $('yb')) toast(e.message); }
 }
 
@@ -484,12 +501,12 @@ function shrink(file) {   // phone photo -> 1280 px JPEG, base64 without the pre
     img.onerror = () => no(new Error('Could not read the photo.')); img.src = url; });
 }
 async function queue(kind, x, label) {
-  const it = { pid: x.pid, kind: kind, x: x, label: label, t: Date.now(), at: new Date().toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }), zone: x.z || (myZones().length > 1 ? curZone() : S.zone) || '' };   // the zone it was made in, also when it goes later
+  const it = { pid: x.pid, uid: S.sess.user.id, kind: kind, x: x, label: label, t: Date.now(), at: new Date().toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }), zone: x.z || (myZones().length > 1 ? curZone() : S.zone) || '' };   // the zone it was made in, also when it goes later
   if (kind === 'order') it.o = x;
   await DB.put('outbox', it.pid, it); S.ob.push(it); pill(); flush();
 }
 function visitBox(p) {
-  let b64 = '';
+  let b64 = ''; const pl = planRow(p[0]), at = pl && !pl[4] ? geoNow() : null;   // a planned shop: the place goes with the note too, as with Visited
   modal('<h2>Visit · ' + esc(p[1]) + '</h2><p class="mut sm">What happened at the shop. A photo is optional.</p><textarea class="in" id="vn" placeholder="e.g. Met the owner, will pay Friday, wants more Legend"></textarea>' +
     '<label class="btn ghost" style="margin-top:10px">' + ico('cam') + 'Add a photo<input type="file" id="vf" accept="image/*" capture="environment" hidden></label><p class="xs mut" id="vfs"></p>' +
     '<div class="acts"><button type="button" class="btn ghost" data-n>Cancel</button><button type="button" class="btn" data-y>Save visit</button></div>',
@@ -498,8 +515,8 @@ function visitBox(p) {
       try { b64 = await shrink(f); m.querySelector('#vfs').textContent = 'Photo added ✓'; } catch (er) { m.querySelector('#vfs').textContent = er.message; } };
     m.querySelector('[data-n]').onclick = close;
     m.querySelector('[data-y]').onclick = async () => { const note = m.querySelector('#vn').value.trim(); if (!note && !b64) { toast('Write a note or add a photo.'); return; }
-      close(); await queue('visit', { pid: pid('V'), c: p[0], note: note, b64: b64 }, 'Visit · ' + p[1]);
-      p[8] = [todayIso(), 'N', note.slice(0, 80)]; bump(); buzz(20); toast('Visit saved on this phone · sending'); redrawParty(p[0]); };
+      close(); const g = at ? await Promise.race([at, new Promise(z => setTimeout(z, 1500))]) : null; await queue('visit', { pid: pid('V'), c: p[0], note: note, b64: b64, d: todayIso(), lat: g ? g[0] : '', lng: g ? g[1] : '' }, 'Visit · ' + p[1]);
+      planTick(p[0], note.slice(0, 80)); buzz(20); toast('Visit saved on this phone · sending'); redrawParty(p[0]); if (S.tab === 'today' && !S.cur) today(); };
     m.querySelector('#vn').focus();
   });
 }
@@ -599,17 +616,21 @@ function redrawParty(c) { if ($('yb') && S.cur && S.cur.c === c) party(c, true);
 let flushing = false;
 async function flush() {
   if (flushing || !S.sess || !S.ob.length) return; flushing = true;
-  const FN = { order: 'api_sapOrder', visit: 'api_sapVisit', note: 'api_sapNote', cheque: 'api_sapCheque', collect: 'api_sapCollect', ret: 'api_sapReturn', drop: 'api_sapDrop', dparty: 'api_sapDropParty', share: 'api_sapShare' };
+  const FN = { order: 'api_sapOrder', visit: 'api_sapVisit', note: 'api_sapNote', cheque: 'api_sapCheque', collect: 'api_sapCollect', ret: 'api_sapReturn', drop: 'api_sapDrop', dparty: 'api_sapDropParty', share: 'api_sapShare', trv: 'api_trvSave', ask: 'api_sapPlanAsk' };
   try {
     for (const it of S.ob.slice()) {
+      if (!S.ob.includes(it) || (it.kind === 'trv' && (it.no || it.uid !== S.sess.user.id))) continue;   // replaced by a newer one; refused (he corrects it, its photos do not go again and again); or typed by another login on this phone: a claim is only its own man's
       if (/^rs/.test(it.kind)) { if (await rspSend(it)) continue; break; }   // RS stores (rs.js)
       const here = () => !it.zone || it.zone === curZone();   // the copy on screen is that zone's
-      let args = it.kind === 'note' || it.kind === 'ret' || it.kind === 'dparty' ? [it.x] : [it.x, it.zone];
+      let args = it.kind === 'note' || it.kind === 'ret' || it.kind === 'dparty' || it.kind === 'trv' ? [it.x] : [it.x, it.zone];
       if (it.kind === 'drop') try { args = [await dropArgs(it.x)]; } catch (e) { continue; }   // two pages become one PDF: that needs the internet once
-      let r; try { r = await call(FN[it.kind], ...args); } catch (e) { if (!e.srv) break; r = { error: e.message }; }
-      if (r && r.error) { it.err = r.error; await DB.put('outbox', it.pid, it); continue; }
+      let r; try { r = await call(FN[it.kind], ...args); } catch (e) { if (!e.srv) break; r = { error: e.message, thrown: 1 }; }
+      if (r && r.retry) continue;   // the first try is still being saved: asked again in a moment
+      if (r && r.error && !(it.kind === 'trv' && r.locked)) { if (!S.ob.includes(it)) continue; it.no = r.thrown ? 0 : 1; it.err = r.error; await DB.put('outbox', it.pid, it); if (it.no && it.kind === 'trv') trvNo(it); continue; }
       await DB.del('outbox', it.pid); S.ob = S.ob.filter(x => x.pid !== it.pid);
       if (it.kind === 'drop') dropGot(it, r);
+      if (it.kind === 'trv') trvSent(it, r || {});
+      if (it.kind === 'ask' && r) { const P1 = S.D && S.D.sales && S.D.sales.plan; if (r.late) toast('That day is over: not added'); else if (P1 && here() && !r.on) { P1.ask = (P1.ask || []).filter(x => x[0] !== it.x.c).concat([[it.x.c, it.x.n, 'Asked']]); bump(); } }
       if (it.kind === 'order' && S.D && S.D.sales) { const o = it.o; S.D.sales.orders = S.D.sales.orders || []; if (here() && !S.D.sales.orders.some(x => x[0] === r.no)) S.D.sales.orders.unshift([r.no, todayIso(), o.pc, o.party, 'Sent', r.pcs, ordMrp(o), r.hold ? 1 : 0]); bump();
         if (r.hold) notice('Order ' + r.no + ' is on hold', r.hold + ' Niraj or the owner will tell you.'); else toast('Order ' + r.no + ' sent ✓'); }
       if (it.kind === 'visit' && it.x.plan && r && !r.again) { const L = ((S.D && S.D.sales && S.D.sales.plan) || {}).list || [], x = L.find(y => y[0] === it.x.c); if (x && r.m !== '' && r.m != null) { x[6] = r.m; bump(); }

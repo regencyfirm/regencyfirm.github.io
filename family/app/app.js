@@ -1,10 +1,11 @@
 /* Regency Family (owner 26 Dec: 'Yes, but papers open from Drive'): the family's phone app.
-   Kept on the phone (IndexedDB) and drawn from there first: the shelf list (names, kinds, folders, dates), pins and renewal dates.
-   NEVER kept on the phone: the papers themselves or any preview of them. A tap opens the file from Drive with the person's own Google
+   Kept on the phone (IndexedDB) and drawn from there first: the shelf list (names, kinds, folders, dates), pins, renewal dates and the words
+   of 'If something happens'. A paper being added waits here only until it is filed, then its picture is deleted (plus.js).
+   NEVER kept on the phone: the family's papers or any preview of them, or a number of an ID or an account. A tap opens the file from Drive with the person's own Google
    account, so a lost phone carries no IDs. The phone's copy is wiped on sign-out and after 5 days without use.
    Server: Fmp.js in the Regency app (api_fmp* through the main app's doPost, plain-text POSTs). */
 'use strict';
-const VER = '2026-12-29a';
+const VER = '2026-12-29b';
 const Q = new URLSearchParams(location.search);
 const API = Q.get('api') || 'https://script.google.com/macros/s/AKfycbwoCvLVjMpwo2BGd6uI_JyBPwTSpCSXsK3ePJZ4EWqN51uE-QhdabSFTRNRWLPjGd0Jbw/exec';
 const IDLE = 5 * 864e5;                  // 5 days without use = the phone forgets everything
@@ -26,14 +27,16 @@ const DB = (() => {
     r.onupgradeneeded = () => { if (!r.result.objectStoreNames.contains('kv')) r.result.createObjectStore('kv'); };
     r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); }));
   const tx = (mode, f) => open().then(d => new Promise((ok, no) => { const t = d.transaction('kv', mode), r = f(t.objectStore('kv')); t.oncomplete = () => ok(r && r.result); t.onerror = () => no(t.error); }));
-  return { get: k => tx('readonly', o => o.get(k)), put: (k, v) => tx('readwrite', o => o.put(v, k)), clear: () => tx('readwrite', o => o.clear()) };
+  return { get: k => tx('readonly', o => o.get(k)), put: (k, v) => tx('readwrite', o => o.put(v, k)),
+    putPic: (out, id, buf) => tx('readwrite', o => { o.put(buf, 'pic:' + id); return o.put(out, 'out'); }), dropPic: (out, id) => tx('readwrite', o => { o.delete('pic:' + id); return o.put(out, 'out'); }),   // the list and the picture change together
+    clear: () => tx('readwrite', o => o.clear()) };
 })();
-const S = { sess: null, D: null, tab: 'home', shelf: null, q: '', rec: [], net: true, busy: false };
+const S = { sess: null, D: null, tab: 'home', shelf: null, q: '', rec: [], net: true, busy: false, X: null, out: [], mem: {}, now: '', sub: null, subs: [], ep: 0 };   // X = the second call (pick lists, 'If something happens', asks); out = waiting to go; ep = goes up at every wipe
 const keep = (k, v) => DB.put(k, v).catch(() => {});
 
 /* ---------------------------------------------------------------- server calls (plain text POST: no preflight) */
 async function post(fn, args, ms) {
-  const c = new AbortController(), t = setTimeout(() => c.abort(), ms || 45000);
+  const c = new AbortController(), t = setTimeout(() => c.abort(), ms || (fn === 'api_fmpAdd' ? 240000 : 45000));
   try {
     const r = await fetch(API, { method: 'POST', credentials: 'omit', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ fn: fn, args: args }), signal: c.signal });
     const j = await r.json(); setNet(true);
@@ -75,7 +78,7 @@ document.head.insertAdjacentHTML('beforeend', '<style>' + [
   '.path{font-size:12px;font-weight:700;color:var(--mut);text-transform:none;margin:14px 0 0;padding:6px 0 2px;border-bottom:1px solid var(--line)}',
   '.modal{position:fixed;inset:0;z-index:50;background:rgba(18,18,18,.45);display:flex;align-items:flex-end;justify-content:center}.modal .box{background:#fff;width:100%;max-width:560px;max-height:92vh;overflow:auto;border-radius:18px 18px 0 0;padding:16px 14px calc(16px + env(safe-area-inset-bottom))}',
   '.acts{display:flex;gap:8px;margin:14px 0 4px}.acts .btn{flex:1;padding:13px 8px;font-size:15px}',
-  '.toast{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);background:var(--ink);color:#fff;border-radius:12px;padding:10px 14px;z-index:70;font-size:14px;max-width:92vw}',
+  '.toast{position:fixed;left:50%;top:calc(66px + env(safe-area-inset-top));width:max-content;pointer-events:none;transform:translateX(-50%);background:var(--ink);color:#fff;border-radius:12px;padding:10px 14px;z-index:70;font-size:14px;max-width:min(520px,92%)}',
   '.off{border-radius:999px;padding:5px 10px;font-size:12px;font-weight:600;background:var(--ambg);color:var(--amb)}',
   '.empty{padding:18px 4px;color:var(--mut);font-size:14px}',
   '@media (min-width:700px){#app{max-width:720px}}',
@@ -105,13 +108,13 @@ const GI = {   // drawn icons, one line weight
   house: '<path d="M4 11l8-7 8 7v9H4z"/><path d="M10 20v-5h4v5"/>', car: '<path d="M4 16v-4l2-5h12l2 5v4zM4 12h16"/><circle cx="7.5" cy="17" r="1.8"/><circle cx="16.5" cy="17" r="1.8"/>', shield: '<path d="M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z"/><path d="M9 12l2 2 4-4"/>',
   heart: '<path d="M12 20S4 15 4 9.500A4 4 0 0 1 12 8a4 4 0 0 1 8 1.500C20 15 12 20 12 20z"/>', cap: '<path d="M3 9l9-4 9 4-9 4z"/><path d="M7 11v5c3 2 7 2 10 0v-5"/>', bank: '<path d="M4 9l8-5 8 5zM5 20h14M7 9v8M12 9v8M17 9v8"/>', id: '<path d="M4 6h16v12H4z"/><circle cx="9" cy="11" r="2"/><path d="M6.5 16c.5-1.5 4.5-1.5 5 0M14 10h4M14 13h4"/>', land: '<path d="M4 19l5-11 4 7 2-3 5 7z"/>'
 };
-const ico = k => '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">' + (GI[k] || IC[k]) + '</svg>';
+const ico = k => '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">' + (GI[k] || IC[k] || GI2[k]) + '</svg>';
 const shelfIcon = n => /vehicle|car\b|bike/i.test(n) ? 'car' : /insur|polic|mediclaim/i.test(n) ? 'shield' : /health|medic|hospital/i.test(n) ? 'heart' : /educat|school|college|certificate/i.test(n) ? 'cap' : /bank|loan|credit|invest|tax|itr/i.test(n) ? 'bank' : /\bids?\b|passport|aadha|identity|\bpan\b/i.test(n) ? 'id' : /land|propert|plot/i.test(n) ? 'land' : /house|home|flat/i.test(n) ? 'house' : 'papers';
 const NAMES = { home: 'Home', papers: 'Papers', dates: 'Renewals' };
 const app = () => $('app');
 function topBar(title, sub, left) {
   return '<div class="top">' + (left || '<img class="logo" src="icons/icon-192.png" alt="">') + '<div class="t"><b>' + esc(title) + '</b>' + (sub ? '<small>' + esc(sub) + '</small>' : '') + '</div>' +
-    (S.net ? '' : '<span class="off">Offline</span>') + '<button type="button" class="lnk" id="tmore" aria-label="More">' + ico('dots') + '</button></div>';
+    (S.net || S.tab === 'sos' ? '' : '<span class="off">Offline</span>') + '<button type="button" class="lnk" id="tmore" aria-label="More">' + ico('dots') + '</button></div>';
 }
 function nav() {
   const n = attention().length;
@@ -142,23 +145,27 @@ function dateBox(d) {   // the day and month, red once it has passed, amber when
   const m = /^(\d{4})-(\d\d)-(\d\d)/.exec(String(d || '')); if (!m) return '<span class="dt">' + ico('dates') + '</span>'; const n = dayDiff(m[0], today());
   return '<span class="dt' + (n < 0 ? ' red' : n <= soonDays() ? ' amb' : '') + '"><b>' + Number(m[3]) + '</b>' + MON[m[2] - 1] + '</span>';
 }
+function allDates() {   // renewals and papers with an expiry date, soonest first; a renewal whose paper is here is one line, the paper's (it opens)
+  const E = D().exp || {}, L = Object.keys(E).map(id => ({ d: E[id].d, e: E[id], doc: docById(id) })).filter(x => x.doc && x.d);
+  D().ren.forEach(r => { const x = L.find(y => y.d === r.d && !y.ren && y.e.item === r.item); if (x) { x.ren = r; } else L.push({ d: r.d, ren: r }); });
+  return L.sort((a, b) => String(a.d || '9') < String(b.d || '9') ? -1 : String(a.d || '9') > String(b.d || '9') ? 1 : 0);
+}
 function attention() {   // renewals and paper expiries overdue or due soon, soonest first
   const lim = iso(new Date(Date.now() + soonDays() * 864e5)), out = [];
-  D().ren.forEach(r => { if (r.d && r.d <= lim) out.push({ d: r.d, ren: r }); });
-  const E = D().exp || {}; Object.keys(E).forEach(id => { const e = E[id], doc = docById(id); if (doc && e.d && e.d <= lim) out.push({ d: e.d, doc: doc, e: e }); });
-  return out.sort((a, b) => a.d < b.d ? -1 : a.d > b.d ? 1 : 0);
+  allDates().forEach(x => { if (x.d && x.d <= lim) out.push(x); }); return out;
 }
 const ID_RX = /passport|aadha?r|\bpan\b|pan card|voter|driving|licen[cs]e|\bid\b|identity|birth cert/i;   // same as the Family tab's FP2 check
 const isIdDoc = d => ID_RX.test(d[1] + ' ' + d[4] + ' ' + ((shelfOf(d[3]) || [])[1] || ''));
 const link = d => d[2] === 'Scan' ? 'https://drive.google.com/drive/folders/' + encodeURIComponent(d[0]) : 'https://drive.google.com/file/d/' + encodeURIComponent(d[0]) + '/view';
 const kindCls = k => /^PDF$/.test(k) ? 'pdf' : /^Photo$/.test(k) ? 'photo' : /^Scan$/.test(k) ? 'scan' : '';
+const remName = (d, e) => { const t = (e && e.item) || base(d[1]), p = (D().P || [])[d[7]]; return t + (p && p !== 'Family' && t.indexOf(p) < 0 ? ' · ' + p : ''); };
 function docRow(d, opt) {
   opt = opt || {}; const e = (D().exp || {})[d[0]], sh = shelfOf(d[3]), pinned = D().pins.indexOf(d[0]) >= 0;
-  const sub = [opt.noShelf ? '' : shelfName(sh && sh[1]), opt.noPath ? '' : d[4], d[2] === 'Scan' ? 'scan' : '', d[5] ? dmy(d[5]) : ''].filter(Boolean).join(' · ');
+  const rep = r => r && r.rep && r.rep !== 'Once' ? 'repeats ' + r.rep.toLowerCase() : '', sub = opt.item ? [base(d[1]), rep(opt.ren)].filter(Boolean).join(' · ') : [opt.noShelf ? '' : shelfName(sh && sh[1]), opt.noPath ? '' : d[4], d[2] === 'Scan' ? 'scan' : '', d[5] ? dmy(d[5]) : ''].filter(Boolean).join(' · ');
   return '<div class="dr"><a href="' + link(d) + '" target="_blank" rel="noopener noreferrer" data-open="' + esc(d[0]) + '">' +
-    (opt.date ? dateBox(opt.date) : '<span class="k ' + kindCls(d[2]) + '">' + esc(String(d[2] || 'FILE').slice(0, 5)) + '</span>') + '<span class="m"><b>' + esc(opt.item ? opt.item + ' · ' : '') + esc(base(d[1])) + '</b><span class="xs mut">' + esc(sub) + '</span>' +
+    (opt.date ? dateBox(opt.date) : '<span class="k ' + kindCls(d[2]) + '">' + esc(String(d[2] || 'FILE').slice(0, 5)) + '</span>') + '<span class="m"><b>' + esc(opt.item || base(d[1])) + '</b><span class="xs mut">' + esc(sub) + '</span>' +
     (e && e.d ? '<span style="margin-top:3px">' + dueTag(e.d) + '</span>' : '') + '</span></a>' +
-    (S.sess.user.mgr ? '' : '<button type="button" class="star" data-pin="' + esc(d[0]) + '" aria-pressed="' + pinned + '" aria-label="' + (pinned ? 'Unpin' : 'Pin to Home') + '">' + ico('star') + '</button>') + '</div>';
+    (opt.bell ? bell(remName(d, e), e && e.d) : S.sess.user.mgr || opt.plain ? '' : '<button type="button" class="star" data-pin="' + esc(d[0]) + '" aria-pressed="' + pinned + '" aria-label="' + (pinned ? 'Unpin' : 'Pin to Home') + '">' + ico('star') + '</button>') + '</div>';
 }
 
 /* ---------------------------------------------------------------- start: draw from the phone's copy first, then ask the server */
@@ -166,14 +173,14 @@ function docRow(d, opt) {
   try {
     const [sess, last] = await Promise.all([DB.get('sess'), DB.get('last')]);
     if (sess && last && Date.now() - last > IDLE) { await wipe('Not used for 5 days: this phone forgot the list. Please sign in again.'); return boot(); }
-    if (sess) { const [d, rec] = await Promise.all([DB.get('D'), DB.get('rec')]); S.sess = sess; S.D = d || null; S.rec = rec || []; }
+    if (sess) { const [d, rec, x, out] = await Promise.all(['D', 'rec', 'X', 'out'].map(DB.get)); S.sess = sess; S.D = d || null; S.rec = rec || []; S.X = x || null; S.out = out || []; }
   } catch (e) { /* private mode: works for this visit only */ }
   if (!S.sess) signIn(); else { touch(); draw(); refresh(); }
   boot();
 })();
 function boot() {
   if (boot.done) return; boot.done = 1;
-  setInterval(() => refresh(), REF);
+  setInterval(() => refresh(), REF); setInterval(() => { if (S.out.some(x => !x.err)) sendOut(); }, Q.has('test') ? 1500 : 30000);
   window.addEventListener('online', () => { setNet(true); refresh(); });
   document.addEventListener('visibilitychange', async () => {
     if (document.hidden || !S.sess) return;
@@ -183,34 +190,39 @@ function boot() {
   if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
 }
 function touch() { keep('last', Date.now()); }
-async function wipe(msg) {   // sign-out, a refused key or 5 idle days: nothing of the family's stays on this phone
+async function wipe(msg) {   // sign-out, a refused key or 5 idle days: nothing of the family's stays on this phone, papers still waiting to go too
+  const lost = S.out.length || ((await DB.get('out').catch(() => 0)) || []).length; if (msg && lost && !/^Signed out/.test(msg)) msg += ' What was still waiting to be sent is deleted: add it again.';
+  S.ep++; dropDraft(); S.X = null; S.out = []; S.mem = {}; S.now = ''; S.sub = null; S.subs = []; document.querySelectorAll('.modal').forEach(m => m.remove());
   S.sess = null; S.D = null; S.rec = []; S.q = ''; S.shelf = null;
   try { await DB.clear(); } catch (e) { /* nothing kept */ }
   try { sessionStorage.removeItem('rg_b5ok'); } catch (e) { /* none */ }
   signIn(msg || '');
 }
 async function refresh(force) {
-  if (!S.sess || S.busy || (document.hidden && !force)) return; S.busy = true; asOf();
+  if (!S.sess || S.busy || (document.hidden && !force)) return; S.busy = true; asOf(); const ep = S.ep;
   try {
-    const d = await call('api_fmpLoad', !!force); d.got = Date.now(); S.D = d; S.sess.user = d.user; keep('sess', S.sess); keep('D', d);
-    if (!document.querySelector('.modal') && !(document.activeElement && document.activeElement.id === 'fq')) draw();
-  } catch (e) { if (e.srv) toast(e.message); else if (force) toast('No internet: showing the list kept on this phone'); } finally { S.busy = false; asOf(); }
+    const d = await call('api_fmpLoad', !!force); if (S.ep !== ep) return; d.got = Date.now(); S.D = d; S.sess.user = d.user; keep('sess', S.sess); keep('D', d);
+    calmDraw(); sendOut();
+    if (!S.X || force || Date.now() - (S.X.got || 0) > 18e5) { const x = await call('api_fmpMore'); if (S.ep !== ep) return; x.got = Date.now(); S.X = x; keep('X', x); calmDraw(); }
+  } catch (e) { if (S.ep !== ep) return; if (e.srv) toast(e.message); else if (force) toast('No internet: showing the list kept on this phone'); } finally { S.busy = false; asOf(); }
 }
+const calmDraw = () => { if (S.tab !== 'add' && !document.querySelector('.modal') && !(document.activeElement && document.activeElement.id === 'fq')) draw(); };   // never under somebody's fingers
+const when = t => { const m = /^(\d{4}-\d\d-\d\d)\D+(\d\d):(\d\d)/.exec(String(t || '')); return m ? (m[1] === today() ? 'today' : dmy(m[1])) + ', ' + ((+m[2] % 12) || 12) + ':' + m[3] + (+m[2] < 12 ? ' am' : ' pm') : String(t || ''); };
 function asOf() {
   const el = $('asof'); if (!el) return; const d = S.D;
-  el.innerHTML = '<span>' + (d ? 'List as of ' + esc(d.at || '') : 'No list on this phone yet') + '</span><button type="button" class="lnk xs" id="aref">' + (S.busy ? 'Refreshing…' : S.net ? 'Refresh' : 'Offline') + '</button>';
+  el.innerHTML = '<span>' + (d ? 'List as of ' + esc(when(d.at)) : 'No list on this phone yet') + '</span><button type="button" class="lnk xs" id="aref">' + (S.busy ? 'Refreshing…' : S.net ? 'Refresh' : 'Offline') + '</button>';
   $('aref').onclick = () => refresh(true);
 }
 
 /* ---------------------------------------------------------------- screens */
-function go(tab) { S.tab = tab; S.shelf = null; window.scrollTo(0, 0); draw(); }
+function go(tab) { S.tab = tab; S.shelf = null; S.sub = null; S.subs = []; window.scrollTo(0, 0); draw(); }
 function draw() {
   if (!S.sess) return;
   if (S.tab === 'papers' && S.shelf != null) return shelf(S.shelf);
-  ({ home: home, papers: papers, dates: dates })[S.tab]();
+  ({ home: home, papers: papers, dates: dates, add: addScreen, sos: sosScreen })[S.tab]();
 }
-function page(title, sub, body, left) {
-  app().innerHTML = topBar(title, sub, left) + '<div class="wrap"><div class="asof" id="asof"></div>' + body + '</div>' + nav();
+function page(title, sub, body, left, bare) {   // bare = without the 'List as of' line
+  app().innerHTML = topBar(title, sub, left) + '<div class="wrap">' + (bare ? '' : '<div class="asof" id="asof"></div>') + body + '</div>' + nav();
   document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => go(b.dataset.tab));
   $('tmore').onclick = moreMenu; asOf(); wire();
 }
@@ -218,21 +230,21 @@ function loading() { return S.D ? '' : '<div class="skel b"></div><div class="sk
 function noOpenNote() { return D().noOpen ? '<p class="sm mut" style="margin:0 0 10px">You keep the dates here; opening papers is for the family only.</p>' : ''; }
 
 function home() {
-  const u = S.sess.user, N = attention(), A = N.slice(0, 6), P = D().pins.map(docById).filter(Boolean), R = S.rec.map(docById).filter(Boolean).filter(d => D().pins.indexOf(d[0]) < 0).slice(0, 5);
+  const u = S.sess.user, N = attention(), A = N.slice(0, 3), P = D().pins.map(docById).filter(Boolean), R = S.rec.map(docById).filter(Boolean).filter(d => D().pins.indexOf(d[0]) < 0).slice(0, 3);
   let b = loading() + noOpenNote();
   if (S.D) {
-    b += '<button type="button" class="fnd" id="hfind">' + ico('find') + 'Find a paper</button>';
+    b += '<button type="button" class="fnd" id="hfind">' + ico('find') + 'Find a paper</button><div class="two' + (S.X && !S.X.sos ? ' one' : '') + '"><button type="button" class="tl" data-tab2="add">' + ico('cam') + 'Add a paper</button>' + (S.X && !S.X.sos ? '' : '<button type="button" class="tl w" data-tab2="sos">' + ico('help') + 'If something happens</button>') + '</div><div id="obox">' + outLine() + '</div>';
     if (N.length) b += '<div class="sec"><h3>Needs attention<small>' + N.length + '</small></h3><button type="button" class="lnk sm" data-tab2="dates">All dates</button></div><div class="sh">' + A.map(x => dateRow(x, 1)).join('') + '</div>';
-    b += '<div class="sec"><h3>Pinned<small>' + P.length + '</small></h3></div><div class="sh">' + (P.length ? P.map(d => docRow(d)).join('') : '<p class="empty">' + (u.mgr ? 'Pins are for the family.' : 'Tap the star beside any paper to keep it here.') + '</p>') + '</div>';
+    b += P.length ? '<div class="sec"><h3>Pinned<small>' + P.length + '</small></h3></div><div class="sh">' + P.map(d => docRow(d)).join('') + '</div>' : u.mgr ? '' : '<p class="sm mut" style="margin:14px 2px">Tap the star beside a paper to pin it to Home.</p>';
     if (R.length) b += '<div class="sec"><h3>Opened lately</h3></div><div class="sh">' + R.map(d => docRow(d)).join('') + '</div>';
-    b += '<div class="sec"><h3>Shelves<small>' + D().docs.length + ' papers</small></h3></div>' + shelfTiles();
+    b += '<button type="button" class="obx" data-tab2="papers" style="background:#fff;color:var(--navy);margin-top:12px">' + ico('papers') + '<span class="m">All shelves</span><span class="tag nv">' + D().docs.length + ' papers</span></button>';
   }
   page('Family papers', 'Hello ' + (u.name || ''), b);
-  if ($('hfind')) $('hfind').onclick = () => { go('papers'); $('fq').focus(); };
+  if ($('obx')) $('obx').onclick = outBox; if ($('hfind')) $('hfind').onclick = () => { go('papers'); $('fq').focus(); };
 }
 function dateRow(x, tap) {   // one renewal or one paper with an expiry date: the date first, then what it is
-  if (x.doc) return docRow(x.doc, { noPath: true, date: x.d, item: x.e.item });
-  const r = x.ren, el = tap ? 'button' : 'div'; return '<' + el + (tap ? ' type="button" data-tab2="dates"' : '') + ' class="row">' + dateBox(r.d) + '<div class="m"><b>' + esc(r.item) + '</b><span class="xs mut">' + esc([r.type, r.who, r.rep ? 'repeats ' + r.rep : ''].filter(Boolean).join(' · ')) + '</span><span style="margin-top:3px">' + dueTag(r.d) + '</span></div></' + el + '>';
+  if (x.doc) return docRow(x.doc, { date: x.d, item: x.e.item, ren: x.ren, bell: !tap });
+  const r = x.ren, el = tap ? 'button' : 'div'; return '<' + el + (tap ? ' type="button" data-tab2="dates"' : '') + ' class="row">' + dateBox(r.d) + '<div class="m"><b>' + esc(r.item) + '</b><span class="xs mut">' + esc([r.type, r.who, r.rep && r.rep !== 'Once' ? 'repeats ' + r.rep.toLowerCase() : ''].filter(Boolean).join(' · ')) + '</span><span style="margin-top:3px">' + dueTag(r.d) + '</span></div>' + (tap ? '' : bell(r.item + (r.who && r.item.indexOf(r.who.split(/\s+/)[0]) < 0 ? ' · ' + r.who.split(/\s+/)[0] : ''), r.d)) + '</' + el + '>';
 }
 function shelfTiles() {
   const L = D().shelves.filter(s => s[2] > 0);
@@ -240,14 +252,14 @@ function shelfTiles() {
 }
 function papers() {
   const q = S.q.trim().toLowerCase();
-  let b = loading() + noOpenNote() + '<input class="in" id="fq" type="search" placeholder="Find a paper: name, person, folder" autocomplete="off" value="' + esc(S.q) + '" style="margin-bottom:10px"><div id="fres">' + results(q) + '</div>';
+  let b = loading() + noOpenNote() + '<input class="in" id="fq" type="search" placeholder="Name, person or folder" aria-label="Find a paper" autocomplete="off" value="' + esc(S.q) + '" style="margin-bottom:10px"><div id="fres">' + results(q) + '</div>';
   page('Papers', S.D ? D().shelves.length + ' shelves · ' + D().docs.length + ' papers' : '', b);
   const i = $('fq'); i.oninput = () => { S.q = i.value; $('fres').innerHTML = results(i.value.trim().toLowerCase()); wire($('fres')); };
 }
 function results(q) {
-  if (!q) return shelfTiles();
+  if (!q) return shelfTiles() + askRow();
   const words = q.split(/\s+/), hits = D().docs.filter(d => { const t = (d[1] + ' ' + d[4] + ' ' + ((shelfOf(d[3]) || [])[1] || '')).toLowerCase(); return words.every(w => t.indexOf(w) >= 0); });
-  return '<p class="xs mut" style="margin:6px 0 0">' + hits.length + ' found</p>' + (hits.length ? '<div class="sh">' + hits.slice(0, 80).map(d => docRow(d)).join('') + '</div>' + (hits.length > 80 ? '<p class="empty">Type more to narrow it down.</p>' : '') : '<p class="empty">Nothing by that name.</p>');
+  return '<p class="xs mut" style="margin:6px 0 0">' + hits.length + ' found</p>' + (hits.length ? '<div class="sh">' + hits.slice(0, 80).map(d => docRow(d)).join('') + '</div>' + (hits.length > 80 ? '<p class="empty">Type more to narrow it down.</p>' : '') : '<p class="empty">Nothing by that name.</p>') + askRow();
 }
 function shelf(i) {
   const s = shelfOf(i); if (!s) { S.shelf = null; return papers(); }
@@ -258,8 +270,7 @@ function shelf(i) {
   $('tback').onclick = () => { S.shelf = null; draw(); };
 }
 function dates() {   // every date on one line of time: passed, next 30 days, later
-  const E = D().exp || {}, near = soonDays();
-  const L = D().ren.map(r => ({ d: r.d, ren: r })).concat(Object.keys(E).map(id => ({ d: E[id].d, e: E[id], doc: docById(id) })).filter(x => x.doc && x.d)).sort((a, b) => String(a.d || '9') < String(b.d || '9') ? -1 : 1);
+  const near = soonDays(), L = allDates();
   const G = [['Overdue', x => x.d && dayDiff(x.d, today()) < 0], ['Next ' + near + ' days', x => { const n = x.d ? dayDiff(x.d, today()) : -1; return n >= 0 && n <= near; }], ['Later', x => x.d && dayDiff(x.d, today()) > near], ['No date yet', x => !x.d]];
   const b = loading() + (S.D ? G.map(g => { const R = L.filter(g[1]); return R.length ? '<div class="sec"><h3>' + g[0] + '<small>' + R.length + '</small></h3></div><div class="sh">' + R.map(x => dateRow(x)).join('') + '</div>' : ''; }).join('') || '<p class="empty">No renewal dates yet.</p>' : '') +
     '<p class="xs mut" style="margin-top:14px">Household renewals and papers with an expiry date. Dates are changed in the Regency app (Expiry reminders), by the owner or Mahesh.</p>';
@@ -268,6 +279,8 @@ function dates() {   // every date on one line of time: passed, next 30 days, la
 function wire(root) {
   root = root || document;
   root.querySelectorAll('[data-shelf]').forEach(b => b.onclick = () => { S.tab = 'papers'; S.shelf = Number(b.dataset.shelf); window.scrollTo(0, 0); draw(); });
+  root.querySelectorAll('[data-ask]').forEach(b => b.onclick = () => askBox(S.tab === 'papers' ? S.q.trim() : ''));
+  root.querySelectorAll('[data-rem]').forEach(b => b.onclick = () => remBox(b.dataset.t, b.dataset.rem));
   root.querySelectorAll('[data-tab2]').forEach(b => b.onclick = () => go(b.dataset.tab2));
   root.querySelectorAll('[data-open]').forEach(a => a.onclick = e => openDoc(e, a));
   root.querySelectorAll('[data-pin]').forEach(b => b.onclick = () => pin(b));
@@ -313,7 +326,7 @@ function signIn(msg) {
     '<div class="wrap"><h1 style="margin:12px 0 4px">Sign in</h1><p class="mut sm">Same login ID and PIN as the Regency app. This phone keeps only the list of papers and the dates; the papers open from Drive.</p>' +
     '<label class="sm mut" for="sid">Login ID</label><input class="in" id="sid" autocomplete="username" autocapitalize="none" style="margin:4px 0 12px">' +
     '<label class="sm mut" for="spin">PIN</label><input class="in" id="spin" type="password" inputmode="numeric" autocomplete="current-password" style="margin:4px 0 16px">' +
-    '<p class="warn sm" id="serr">' + esc(msg || '') + '</p><button type="button" class="btn" id="sgo">Sign in</button></div>';
+    '<p class="' + (/^Signed out/.test(msg || '') ? 'mut' : 'warn') + ' sm" id="serr">' + esc(msg || '') + '</p><button type="button" class="btn" id="sgo">Sign in</button><div style="margin-top:22px">' + sizeSeg() + '</div></div>'; sizeWire(app());
   const run = async () => {
     const b = $('sgo'); b.disabled = true; b.textContent = 'Signing in…'; $('serr').textContent = '';
     try {
@@ -321,23 +334,24 @@ function signIn(msg) {
       if (!r || r.error) throw new Error((r && r.error) || 'Sign-in failed.');
       S.sess = { token: r.token, dev: r.dev, user: r.user }; await keep('sess', S.sess); touch();
       go('home'); refresh(true);
-    } catch (e) { $('serr').textContent = e.srv || S.net ? e.message : 'No internet. Signing in needs the internet once.'; b.disabled = false; b.textContent = 'Sign in'; }
+    } catch (e) { $('serr').className = 'warn sm'; $('serr').textContent = e.srv || S.net ? e.message : 'No internet. Signing in needs the internet once.'; b.disabled = false; b.textContent = 'Sign in'; }
   };
   $('sgo').onclick = run; $('spin').onkeydown = e => { if (e.key === 'Enter') run(); };
 }
-async function signOut() {
+async function signOut(sure) {
+  if (S.out.length && !sure) return modal('<h2>Sign out now?</h2><p>' + S.out.length + ' still waiting to be sent. Signing out deletes ' + (S.out.length > 1 ? 'them' : 'it') + ' from this phone.</p><div class="acts"><button type="button" class="btn ghost" data-y>Sign out</button><button type="button" class="btn" data-n>Stay</button></div>', (m, close) => { m.querySelector('[data-n]').onclick = close; m.querySelector('[data-y]').onclick = () => { close(); signOut(true); }; });
   const s = S.sess; if (s) post('api_fmpSignOut', [s.token, s.dev]).catch(() => {});
   await wipe('Signed out. Nothing of the family\'s is left on this phone.');
 }
 function moreMenu() {
   const u = S.sess.user;
-  modal('<h2>' + esc(u.name) + '</h2><p class="mut sm">' + esc(u.role) + ' · app ' + VER + '</p>' +
+  modal('<h2>' + esc(u.name) + '</h2><p class="mut sm">' + esc(u.role) + ' · app ' + VER + '</p>' + sizeSeg() +
     '<button type="button" class="row" data-r><div class="m"><b>Refresh the list</b><span class="xs mut">Reads the BOSS Personal folders again</span></div></button>' +
-    '<a class="row" href="' + FULL + '" target="_blank" rel="noopener"><div class="m"><b>Open the full family page</b><span class="xs mut">Add a paper, To sort, If something happens</span></div></a>' +
-    '<p class="xs mut" style="margin:12px 0 0">This phone keeps only names and dates. It forgets everything on Sign out, or after 5 days without use.</p>' +
+    '<a class="row" href="' + FULL + '" target="_blank" rel="noopener"><div class="m"><b>Open the full family page</b><span class="xs mut">To sort, rename, the PDF</span></div></a>' +
+    '<p class="xs mut" style="margin:12px 0 0">This phone keeps only names, dates and whom to call. It forgets everything on Sign out, or after 5 days without use.</p>' +
     '<div class="acts"><button type="button" class="btn ghost" data-o>Sign out</button><button type="button" class="btn" data-c>Close</button></div>',
   (m, close) => {
-    m.querySelector('[data-c]').onclick = close; m.querySelector('[data-o]').onclick = () => { close(); signOut(); };
+    sizeWire(m); m.querySelector('[data-c]').onclick = close; m.querySelector('[data-o]').onclick = () => { close(); signOut(); };
     m.querySelector('[data-r]').onclick = () => { close(); refresh(true); };
   });
 }

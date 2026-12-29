@@ -1,8 +1,8 @@
 /* Regency Family: keeps the app's own files on the phone so it opens at once.
    Only this app's files are kept: Drive (the papers) and server calls are never cached.
    Change VER on every release: the phone picks up the new files the next time it opens the app. */
-const VER = 'family-2026-12-29a';
-const FILES = ['./', 'index.html', 'app.js', 'manifest.json', 'fonts/montserrat.woff2', 'fonts/newsreader.woff2',
+const VER = 'family-2026-12-29b';
+const FILES = ['./', 'index.html', 'app.js', 'plus.js', 'manifest.json', 'fonts/montserrat.woff2', 'fonts/newsreader.woff2',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-192-mask.png', 'icons/icon-512-mask.png', 'icons/apple-180.png'];
 
 self.addEventListener('install', e => { e.waitUntil(caches.open(VER).then(c => c.addAll(FILES)).then(() => self.skipWaiting())); });
