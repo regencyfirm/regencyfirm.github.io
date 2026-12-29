@@ -2,7 +2,7 @@
    Everything the phone needs is kept in its own store (IndexedDB): the fair stock, parties, last fair orders, targets, photos,
    the order being taken (saved on every tap) and the orders waiting to send (outbox). The server is the Regency app (Fap.js). */
 'use strict';
-const VER = '2026-12-28a';
+const VER = '2026-12-29a';
 const Q = new URLSearchParams(location.search);
 const API = Q.get('api') || 'https://script.google.com/macros/s/AKfycbwoCvLVjMpwo2BGd6uI_JyBPwTSpCSXsK3ePJZ4EWqN51uE-QhdabSFTRNRWLPjGd0Jbw/exec';
 const TEST = Q.has('test');   // short timers for the checks before go-live
@@ -69,7 +69,9 @@ document.head.insertAdjacentHTML('beforeend', '<style>' + [
   '.tile .s{font-size:20px;font-weight:700;color:var(--navy)}.tile .s small{font-size:12px;color:var(--mut);font-weight:600;margin-left:4px}.tile .q{font-size:30px;font-weight:700;line-height:1.1;min-height:33px}.tile .l{font-size:12px;color:var(--mut)}',
   '.tile.has{background:#f1f0fb}.tile.out{border-color:var(--grey);background:#f3f4f6}.tile.out .s{color:#8b8f99}.tile.out .l{color:#8b8f99;font-weight:600}',
   '.tile.ex{border-color:var(--amb)}.tile.ex .l{color:var(--amb);font-weight:700}.tile .bo{position:absolute;top:6px;right:6px;font-size:11px;font-weight:700;background:var(--ambg);color:var(--amb);border-radius:6px;padding:1px 5px}',
-  '.tile:active{transform:scale(.97)}',
+  '.tile:active{transform:scale(.97)}.tile .mn{position:absolute;bottom:4px;left:4px;width:32px;height:32px;border-radius:10px;background:#fff;border:1.5px solid var(--navy);color:var(--navy);font-size:22px;font-weight:700;line-height:28px;text-align:center}',
+  '.tg{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:8px}.tg button{border:1px solid var(--line);border-radius:12px;padding:6px;text-align:center;background:#fff}.tg img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:8px;background:var(--band)}.tg b{display:block;font-size:13px}',
+  '.bt{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-bottom:10px}.bt div{border:1px solid var(--line);border-radius:12px;padding:8px 10px}.bt b{display:block;font-size:22px;color:var(--navy)}.bt span{font-size:12px;color:var(--mut)}',
   '.bar{position:fixed;left:0;right:0;bottom:0;z-index:30;background:#fff;border-top:1px solid var(--line);padding:8px 12px calc(10px + env(safe-area-inset-bottom));box-shadow:0 -4px 16px rgba(18,18,18,.06)}',
   '.bar .in2{max-width:536px;margin:0 auto}.bar .tot{display:flex;justify-content:space-between;font-size:13px;color:var(--mut);margin-bottom:8px}.bar .tot b{color:var(--ink)}',
   '.bar .row{display:flex;gap:10px;align-items:center}.bar .btn{flex:1;padding:17px}.pad{height:150px}',
@@ -151,6 +153,12 @@ function bookedOf(code) {   // pieces booked by the party at this fair: server +
   if (S.ord && S.ord.code === code && !S.ord.test) n += ordPcs(S.ord);
   return n;
 }
+function extraUsed(d) {   // extra pieces booked for a design so far: the server's stock gone below zero, this phone's waiting orders, this order
+  const b = (S.bal && S.bal.left && S.bal.left[d]) || (S.F.left && S.F.left[d]) || []; let n = sum(b.map(q => Math.max(0, -q)));
+  const t = S.bal ? S.bal.t : 0; S.ob.forEach(x => x.o.lines.forEach(l => { if (l[0] === d && /EXTRA/.test(l[4])) n += sum(l[2]); }));
+  S.recent.forEach(x => { if (x.t > t) x.lines.forEach(l => { if (l[0] === d && /EXTRA/.test(l[4])) n += sum(l[2]); }); });
+  const c = S.ord && S.ord.lines.find(l => l.d === d); return n + (c ? sum(c.ex) : 0);
+}
 const linePcs = l => sum(l.q) + sum(l.ex) + sum(l.bo);
 const ordPcs = o => sum(o.lines.map(linePcs));
 const ordRs = o => sum(o.lines.map(l => linePcs(l) * mrpOf(l.d)));
@@ -193,10 +201,25 @@ function signIn(msg) {
     try {
       const r = await post('api_fapSignIn', [$('sid').value.trim(), $('spin').value.trim()]);
       if (!r || r.error) throw new Error((r && r.error) || 'Sign-in failed.');
+      if (r.must) return newPin($('sid').value.trim(), $('spin').value.trim(), r.token, r.pl || 6);
       S.sess = { token: r.token, dev: r.dev, user: r.user }; await DB.put('kv', 'sess', S.sess); home(); if (!S.F) loadFair();
     } catch (e) { $('serr').textContent = S.net ? e.message : 'No internet. Sign in needs the internet once.'; b.disabled = false; b.textContent = 'Sign in'; }
   };
   $('sgo').onclick = go; $('spin').onkeydown = e => { if (e.key === 'Enter') go(); };
+}
+function newPin(id, old, token, pl) {   // owner 29 Dec: the PIN Mahesh gave works once; the person chooses their own here
+  app().innerHTML = topBar('Regency Fair', 'Choose your own PIN') + '<div class="wrap"><h1 style="margin:12px 0 4px">Choose your own PIN</h1><p class="mut sm">' + pl + ' digits only you know. You sign in with it from now on.</p>' +
+    '<label class="sm mut" for="np1">New PIN</label><input class="in" id="np1" type="password" inputmode="numeric" maxlength="' + pl + '" autocomplete="new-password" style="margin:4px 0 12px">' +
+    '<label class="sm mut" for="np2">Same PIN again</label><input class="in" id="np2" type="password" inputmode="numeric" maxlength="' + pl + '" autocomplete="new-password" style="margin:4px 0 16px">' +
+    '<p class="warn sm" id="nperr"></p><button type="button" class="btn" id="npgo">Save my PIN and sign in</button></div>';
+  pill(); $('np1').focus();
+  $('npgo').onclick = async () => { const a = $('np1').value.trim(), b2 = $('np2').value.trim(), e = $('nperr'), b = $('npgo');
+    if (!new RegExp('^\\d{' + pl + '}$').test(a)) { e.textContent = 'The PIN must be ' + pl + ' digits.'; return; } if (a !== b2) { e.textContent = 'The two PINs are not the same.'; return; }
+    b.disabled = true; b.textContent = 'Saving…'; e.textContent = '';
+    try { const r = await post('api_setPin', [token, old, a]); if (!r || r.error) throw new Error((r && r.error) || 'Not saved.');
+      const s = await post('api_fapSignIn', [id, a]); if (!s || s.error || s.must) throw new Error((s && s.error) || 'Sign in again.');
+      S.sess = { token: s.token, dev: s.dev, user: s.user }; await DB.put('kv', 'sess', S.sess); home(); if (!S.F) loadFair(); toast('Your PIN is saved');
+    } catch (er) { e.textContent = er.message; b.disabled = false; b.textContent = 'Save my PIN and sign in'; } };
 }
 async function signOut(expired) {
   if (!expired) { if (S.ob.length && !(await ask('Orders still waiting', S.ob.length + ' order(s) have not gone yet. Sign out anyway? They stay on this phone and go after the next sign-in.', 'Sign out', 'Stay'))) return;
@@ -222,6 +245,7 @@ function home() {
     '<p class="sm mut" style="margin:6px 0 10px">Stock, parties, last fair orders, targets and photos onto this phone.</p>' +
     (F && F.fairs && F.fairs.length > 1 ? '<select class="in" id="hfair" style="margin-bottom:10px">' + F.fairs.map(n => '<option' + (n === F.fair.name ? ' selected' : '') + '>' + esc(n) + '</option>').join('') + '</select>' : '') +
     '<button type="button" class="btn ghost" id="hload">' + (F ? 'Load again' : 'Load fair') + '</button></div>' +
+    (F && u.board ? '<button type="button" class="btn ghost" id="hbrd" style="margin-bottom:12px">Live board' + (u.see || u.ofc ? '' : ': your parties') + '</button>' : '') +
     (u.ofc || u.see ? '<button type="button" class="btn ghost" id="hofc" style="margin-bottom:12px">Office: fair stock, phones, Pratham Excel</button>' : '') +
     '<div class="card"><h3>Orders on this phone</h3>' + (H.length ? '<table class="t" style="margin-top:6px"><tbody>' + H.map(h => '<tr><td><b>' + esc(h.party) + '</b>' + (h.test ? ' <span class="tag amb">Test</span>' : '') + '<div class="xs mut">' + esc(h.at) + '</div></td><td class="n">' + fmt(h.pcs) + ' pcs</td><td class="n">' +
       (h.no ? '<span class="tag ao">No. ' + h.no + '</span>' + (h.hold ? '<div class="xs" style="color:var(--deep);font-weight:700">On hold: waits for Niraj</div>' : '') : h.err ? '<span class="tag red">' + esc(h.err) + '</span>' : '<span class="tag amb">Waiting</span>') + '</td></tr>').join('') + '</tbody></table>' : '<p class="sm mut">None yet.</p>') + '</div></div>';
@@ -229,6 +253,7 @@ function home() {
   if ($('hnew')) $('hnew').onclick = partyPick;
   $('hload').onclick = () => loadFair($('hfair') ? $('hfair').value : (F ? F.fair.name : ''));
   if ($('hofc')) $('hofc').onclick = () => office('stock');
+  if ($('hbrd')) $('hbrd').onclick = board;
   $('hmore').onclick = () => modal('<h2>' + esc(u.name) + '</h2><p class="mut sm">' + esc(u.role) + ' · app ' + VER + ' · phone ' + esc(S.ph) + '</p><div class="acts"><button type="button" class="btn ghost" data-o>Sign out</button><button type="button" class="btn" data-c>Close</button></div>',
     (m, close) => { m.querySelector('[data-c]').onclick = close; m.querySelector('[data-o]').onclick = () => { close(); signOut(); }; });
 }
@@ -259,7 +284,7 @@ function partyPick() {
     const L = F.parties.filter(p => !q || String(p[1]).toUpperCase().includes(q) || String(p[0]).toUpperCase().includes(q))
       .sort((a, b) => ((b[3] === me) - (a[3] === me)) || (b[4] - a[4]) || String(a[1]).localeCompare(String(b[1]))).slice(0, 50);
     $('pl').innerHTML = L.length ? L.map(p => '<button type="button" class="pk" data-c="' + esc(p[0]) + '"><b>' + esc(p[1]) + '</b><div class="xs mut">' + esc(p[3] || '') + (p[4] ? ' · target ' + fmt(p[4]) : '') + ' · last fair ' + fmt(p[6]) + ' pcs' + (bookedOf(p[0]) ? ' · booked ' + fmt(bookedOf(p[0])) : '') + '</div>' +
-      (p[7] ? '<div class="xs warn">' + p[7][0] + ' bill' + (p[7][0] > 1 ? 's' : '') + ' over ' + (F.days || 120) + ' days unpaid · ' + rs(p[7][1]) + '</div>' : '') + '</button>').join('') : '<p class="mut sm">No party matches.</p>';
+'</button>').join('') : '<p class="mut sm">No party matches.</p>';
     $('pl').querySelectorAll('[data-c]').forEach(b => b.onclick = () => { const p = party(b.dataset.c);
       S.ord = { pid: pid(), fair: F.fair.name, code: p[0], party: p[1], exec: p[3], test: $('ptest').checked, lines: [], cur: null, started: Date.now(), lastOpen: true, boOk: {} }; keepOrd(); orderScreen(); });
   };
@@ -272,7 +297,7 @@ function meterHtml(o, review) {
   const cls = tg ? (pc >= 100 ? 'grn' : review && pc < 50 ? 'amb' : '') : '';
   return '<div class="band" id="omet"><div class="sm">' + (tg ? 'Target <b>' + fmt(tg) + '</b> pcs · booked <b>' + fmt(bk) + '</b> (' + pc + '%)' : 'No fair target · booked <b>' + fmt(bk) + '</b> pcs') + ' · last fair <b>' + fmt(p[6]) + '</b></div>' +
     (tg ? '<div class="meter ' + cls + '"><i style="width:' + Math.min(100, pc) + '%"></i></div>' : '') +
-    (p[7] ? '<div class="xs warn" style="margin-top:6px">' + p[7][0] + ' bill' + (p[7][0] > 1 ? 's' : '') + ' over ' + (S.F.days || 120) + ' days unpaid · ' + rs(p[7][1]) + ' · the order is still taken</div>' : '') + '</div>';
+'</div>';   // owner 29 Dec: no dues shown at the fair
 }
 function lastHtml(o) {
   const L = (S.F.last || {})[o.code];
@@ -316,12 +341,12 @@ function design() {
   const rdy = S.F && S.F.rdy && S.F.rdy[d] ? '<span class="tag rdy">Ready ' + fmt(S.F.rdy[d]) + ' pcs</span>' : '';   // owner 27 Dec: packed at Royalex, sell it first
   const tile = i => {
     const n = l.q[i] + l.ex[i] + l.bo[i], lf = L ? L[i] : null, out = k === 'std' || k === 'nf' ? (lf != null && lf <= 0) : false, exS = (k === 'core' || k === 'extra') && lf != null && lf <= 0, sub = isBottom(d) ? SZ[i] : '';
-    return { cls: 'tile' + (n ? ' has' : '') + (out ? ' out' : '') + (exS || l.ex[i] ? ' ex' : ''), aria: lbl(d, i) + ', ' + n + ' booked', html: (l.bo[i] ? '<span class="bo">BO ' + l.bo[i] + '</span>' : '') +
+    return { cls: 'tile' + (n ? ' has' : '') + (out ? ' out' : '') + (exS || l.ex[i] ? ' ex' : ''), aria: lbl(d, i) + ', ' + n + ' booked', html: (n ? '<span class="mn" data-m="1" role="button" aria-label="One less ' + lbl(d, i) + '">−</span>' : '') + (l.bo[i] ? '<span class="bo">BO ' + l.bo[i] + '</span>' : '') +
       '<span class="s">' + lbl(d, i) + (sub ? '<small>' + sub + '</small>' : '') + '</span><span class="q">' + (n || '') + '</span><span class="l">' +
       (k === 'ao' ? 'as order' : lf == null ? '' : out ? 'out · 0 left' : exS ? 'extra' + (l.ex[i] ? ' ' + l.ex[i] : '') : lf + ' left') + '</span>' };
   };
-  const info = 'This design: <b>' + linePcs(l) + '</b> pcs' + (mrpOf(d) ? ' · ' + rs(linePcs(l) * mrpOf(d)) : '') + (sum(l.bo) ? ' · <span class="tag amb">back-order ' + sum(l.bo) + '</span>' : '') + (sum(l.ex) ? ' · <span class="tag amb">extra ' + sum(l.ex) + '</span>' : '') +
-    ' <span class="xs mut">· long-press a size to type a number</span>';
+  const info = 'This design: <b>' + linePcs(l) + '</b> pcs' + (rcOf(l) ? ' <span class="tag amb">ratio changed</span>' : '') + (mrpOf(d) ? ' · ' + rs(linePcs(l) * mrpOf(d)) : '') + (sum(l.bo) ? ' · <span class="tag amb">back-order ' + sum(l.bo) + '</span>' : '') + (sum(l.ex) ? ' · <span class="tag amb">extra ' + sum(l.ex) + '</span>' : '') +
+    ' <span class="xs mut">· tap = +1, − = one less, long-press = type a number</span>';
   const g = $('otiles'), key = d + '|' + fit + '|' + idx.join();
   if (g && g.dataset.key === key) {   // same design on screen: change the tiles in place, so a tap under way is never lost to a redraw
     idx.forEach(i => { const b = g.querySelector('[data-i="' + i + '"]'), t = tile(i); if (b.className !== t.cls) b.className = t.cls; b.setAttribute('aria-label', t.aria); if (b.innerHTML !== t.html) b.innerHTML = t.html; });
@@ -343,7 +368,13 @@ function wireTiles(g) {
   const stop = () => { clearTimeout(tm); tm = null; };
   g.addEventListener('pointermove', e => { if (Math.abs(e.clientY - startY) > 12) stop(); });
   g.addEventListener('pointerup', stop); g.addEventListener('pointercancel', stop); g.addEventListener('contextmenu', e => e.preventDefault());
-  g.addEventListener('click', e => { const b = e.target.closest('.tile'); if (!b) return; if (long) { long = false; return; } addMany(z9().map((x, i) => i === +b.dataset.i ? 1 : 0)); });
+  g.addEventListener('click', e => { const b = e.target.closest('.tile'); if (!b) return; if (long) { long = false; return; } if (e.target.closest('[data-m]')) return less(+b.dataset.i); addMany(z9().map((x, i) => i === +b.dataset.i ? 1 : 0)); });
+}
+// 'ratio changed' (owner 29 Dec): a line whose sizes are no longer whole sets of the fit's usual set, for that line only
+function rcOf(l) { const s = setOf(l.d, l.fit), q = l.q.map((v, i) => v + l.ex[i] + l.bo[i]); if (!s || !sum(s) || !sum(q)) return false; const k = sum(q) / sum(s); return !Number.isInteger(k) || q.some((v, i) => v !== s[i] * k); }
+function less(i) {   // one piece off a size: back-order first, then extra, then stock
+  const l = S.ord.lines.find(x => x.d === S.ord.cur); if (!l || !(l.q[i] + l.ex[i] + l.bo[i])) return; snap();
+  if (l.bo[i]) l.bo[i]--; else if (l.ex[i]) l.ex[i]--; else l.q[i]--; buzz(15); keepOrd(); design(); totals();
 }
 let UNDO = [];
 const snap = () => { UNDO.push(JSON.stringify(S.ord.lines)); if (UNDO.length > 40) UNDO.shift(); };
@@ -354,15 +385,19 @@ async function addMany(add) {
   add.forEach((n, i) => { if (!n) return; if (k === 'ao' || k === 'nf' || !L) { plan[i] = n; return; } const t = Math.max(0, Math.min(n, L[i])); plan[i] = t; over[i] = n - t; });
   snap();
   plan.forEach((n, i) => { l.q[i] += n; });
+  if (sum(over) && (k === 'core' || k === 'extra')) {   // owner 29 Dec: core / marked designs book extra up to the pieces set for the design; past that, a back-order
+    const cap = stOf(d) && stOf(d)[7] > 0 ? stOf(d)[7] : -1;
+    if (cap > 0) { let room = Math.max(0, cap - extraUsed(d)); over.forEach((n, i) => { const t = Math.min(n, room); l.ex[i] += t; room -= t; over[i] = n - t; }); if (sum(over)) toast('Extra for ' + d + ' is used up (' + cap + ' pcs): the rest asks for a back-order'); }
+    else { over.forEach((n, i) => { l.ex[i] += n; }); over.fill(0); }
+  }
   if (sum(over)) {
-    if (k === 'core' || k === 'extra') over.forEach((n, i) => { l.ex[i] += n; });
-    else {
+    {
       const need = over.map((n, i) => n && !o.boOk[d + '|' + i] ? lbl(d, i) : '').filter(Boolean); buzz([40, 60, 40]);
       let yes = true; if (need.length) { keepOrd(); design(); totals(); yes = await ask('Out · 0 left in ' + need.join(', '), 'Book as back-order? It goes to the office marked back-order.', 'Book as back-order', 'No'); }
       if (yes) over.forEach((n, i) => { if (n) { l.bo[i] += n; o.boOk[d + '|' + i] = 1; } });
     }
   }
-  if (!sum(over) || k === 'core' || k === 'extra') buzz(15);
+  if (!sum(over)) buzz(15);
   keepOrd(); design(); totals();
 }
 async function setSize(i, n) {
@@ -386,13 +421,16 @@ function pick(d, scanTxt) {
   o.cur = d; o.lastOpen = false; keepOrd(); buzz(15);
   if (S.view !== 'order') orderScreen(); else { $('olw').innerHTML = lastHtml(o); wireLast(); design(); totals(); window.scrollTo(0, 0); }
 }
-function typeBox() {
-  modal('<h2>Type the design code</h2><input class="in" id="tq" autocomplete="off" autocapitalize="characters" style="margin-top:10px;text-transform:uppercase"><div id="tl" style="margin-top:8px"></div><div class="acts"><button type="button" class="btn ghost" data-n>Cancel</button><button type="button" class="btn" data-y>Open</button></div>',
+function typeBox() {   // owner 29 Dec: the tag will not scan -> the last 3 digits, then pick by photo
+  modal('<h2>Last 3 digits of the design</h2><input class="in" id="tq" autocomplete="off" inputmode="numeric" style="margin-top:10px;font-size:26px;text-align:center;letter-spacing:.15em"><button type="button" class="lnk xs" id="tabc" style="margin-top:6px">Type letters too</button><div id="tl" class="tg"></div><div class="acts"><button type="button" class="btn ghost" data-n>Cancel</button><button type="button" class="btn" data-y>Open</button></div>',
     (m, close) => { const i = m.querySelector('#tq'), tl = m.querySelector('#tl'); i.focus();
-      i.oninput = () => { const q = i.value.trim().toUpperCase(); const L = q.length < 2 ? [] : Object.keys(S.F.st).filter(d => d.includes(q)).slice(0, 6);
-        tl.innerHTML = L.map(d => '<button type="button" class="pk" data-d="' + esc(d) + '"><b>' + esc(d) + '</b> <span class="xs mut">' + esc(grpOf(d)) + ' · ' + esc(stOf(d)[1]) + '</span>' + (S.F.rdy && S.F.rdy[d] ? ' <span class="tag rdy">Ready ' + fmt(S.F.rdy[d]) + '</span>' : '') + '</button>').join('');
+      m.querySelector('#tabc').onclick = () => { i.setAttribute('inputmode', 'text'); i.style.textTransform = 'uppercase'; i.blur(); i.focus(); };
+      i.oninput = () => { const q = i.value.trim().toUpperCase(); const K = Object.keys(S.F.st);
+        const L = q.length < 2 ? [] : K.filter(d => d.endsWith(q)).concat(K.filter(d => !d.endsWith(q) && d.includes(q))).slice(0, 12);
+        tl.innerHTML = L.map(d => '<button type="button" data-d="' + esc(d) + '"><img data-th="' + esc(d) + '" alt=""><b>' + esc(d) + '</b><span class="xs mut">' + esc(grpOf(d)) + ' · ' + esc(stOf(d)[1]) + '</span>' + (S.F.rdy && S.F.rdy[d] ? '<span class="tag rdy">Ready ' + fmt(S.F.rdy[d]) + '</span>' : '') + '</button>').join('') || (q.length >= 2 ? '<p class="mut sm">No design ends with ' + esc(q) + '.</p>' : '');
+        tl.querySelectorAll('img[data-th]').forEach(im => thumb(im, im.dataset.th));
         tl.querySelectorAll('[data-d]').forEach(b => b.onclick = () => { close(); openDesign(b.dataset.d); }); };
-      const go = () => { const v = i.value; close(); openDesign(v); };
+      const go = () => { const v = i.value.trim().toUpperCase(), K = Object.keys(S.F.st), hit = /^\d+$/.test(v) ? K.filter(d => d.endsWith(v)) : []; if (hit.length === 1) { close(); return openDesign(hit[0]); } if (hit.length > 1) return toast('More than one design: tap its photo'); close(); openDesign(v); };
       m.querySelector('[data-y]').onclick = go; i.onkeydown = e => { if (e.key === 'Enter') go(); }; m.querySelector('[data-n]').onclick = close; });
 }
 async function scan() {
@@ -454,7 +492,7 @@ function swipe(row) {
 }
 async function saveOrder() {
   const o = S.ord, lines = [];
-  o.lines.forEach(l => { const r = stOf(l.d), src = r ? r[3] : 'Not in list', k = kind(l.d);
+  o.lines.forEach(l => { const r = stOf(l.d), src = r ? r[3] : 'Not in list', k = kind(l.d); if (rcOf(l)) l.scan = String(l.scan || l.d).slice(0, 26) + '|RC';
     if (sum(l.q)) lines.push([l.d, l.fit, l.q.slice(), l.scan, k === 'ao' ? 'AS ORDER' : '', src]);
     if (sum(l.ex)) lines.push([l.d, l.fit, l.ex.slice(), l.scan, k === 'core' ? 'EXTRA CORE' : 'EXTRA', src]);
     if (sum(l.bo)) lines.push([l.d, l.fit, l.bo.slice(), l.scan, 'BO', src]); });
@@ -499,6 +537,24 @@ async function balance() {
   } catch (e) { /* the last copy stays in use */ }
 }
 
+/* ---------------------------------------------------------------- Live board (owner 29 Dec): owner + Niraj everything with MRP value; a salesman his parties, pieces only */
+async function board() {
+  S.view = 'board'; const draw = async () => { if (S.view !== 'board') return; const box = $('bbox'); if (!box) return;
+    try { const d = await call('api_fr3Board', S.F.fair.name), T = d.tot, pc = T.target ? Math.round(100 * T.pcs / T.target) : 0, F = d.full;
+      const tb = (h, rows) => '<table class="t"><thead><tr>' + h.map((x, i) => '<th' + (i ? ' class="n"' : '') + '>' + x + '</th>').join('') + '</tr></thead><tbody>' + (rows.join('') || '<tr><td class="mut" colspan="' + h.length + '">Nothing yet.</td></tr>') + '</tbody></table>';
+      box.innerHTML = '<p class="xs mut">Updated ' + esc(d.at) + ' · every minute</p><div class="bt"><div><span>Booked</span><b>' + fmt(T.pcs) + '</b><span>' + (T.target ? 'of ' + fmt(T.target) + ' · ' + pc + '%' : 'pcs') + '</span></div>' + (F ? '<div><span>MRP value</span><b>' + rs(T.rs) + '</b><span>' + fmt(T.orders) + ' orders</span></div>' : '') + '<div><span>Parties</span><b>' + fmt(T.parties) + '</b><span>ordered</span></div><div><span>Today</span><b>' + fmt(T.today) + '</b><span>pcs</span></div></div>' +
+        (T.target ? '<div class="meter ' + (pc >= 100 ? 'grn' : '') + '"><i style="width:' + Math.min(100, pc) + '%"></i></div>' : '') +
+        (F || d.ex.length > 1 ? '<div class="card"><h3>By salesman</h3>' + tb(['Salesman', 'Target', 'Booked'].concat(F ? ['₹'] : []), d.ex.map(e => '<tr><td>' + esc(e[0]) + '</td><td class="n">' + fmt(e[1]) + '</td><td class="n"><b>' + fmt(e[2]) + '</b></td>' + (F ? '<td class="n">' + fmt(e[3]) + '</td>' : '') + '</tr>')) + '</div>' : '') +
+        '<div class="card"><h3>Parties</h3>' + tb(['Party', 'Target', 'Booked', 'Today'], d.parties.slice(0, 200).map(p => '<tr><td>' + esc(p[1]) + '</td><td class="n">' + (p[3] ? fmt(p[3]) : '–') + '</td><td class="n"><b>' + fmt(p[4]) + '</b></td><td class="n">' + (p[6] ? fmt(p[6]) : '') + '</td></tr>')) + '</div>' +
+        '<div class="card"><h3>By category</h3>' + tb(['Category', 'Pcs'].concat(F ? ['₹'] : []), d.cats.map(c => '<tr><td>' + esc(c[0]) + '</td><td class="n">' + fmt(c[1]) + '</td>' + (F ? '<td class="n">' + fmt(c[2]) + '</td>' : '') + '</tr>')) + '</div>' +
+        '<div class="card"><h3>Top designs</h3>' + tb(['Design', 'Parties', 'Pcs'], d.top.map(x => '<tr><td><b>' + esc(x[0]) + '</b> <span class="xs mut">' + esc(x[1]) + '</span></td><td class="n">' + x[3] + '</td><td class="n">' + fmt(x[2]) + '</td></tr>')) + '</div>' +
+        (d.low.length ? '<div class="card"><h3>Sizes running out</h3>' + tb(['Design', 'Out', '2 or less'], d.low.map(x => { const b = /TROUSER|DENIM|JEAN/i.test(x[1]), nm = i => b ? WZ[i] : SZ[i]; return '<tr><td><b>' + esc(x[0]) + '</b> <span class="xs mut">' + esc(x[1]) + '</span></td><td class="n warn">' + x[2].map(nm).join(' ') + '</td><td class="n">' + x[3].map(nm).join(' ') + '</td></tr>'; })) + '</div>' : '');
+    } catch (e) { box.innerHTML = '<p class="warn">' + esc(S.net ? e.message : 'The live board needs the internet.') + '</p>'; }
+    clearTimeout(S.bT); S.bT = setTimeout(draw, TEST ? 3000 : 60000); };
+  app().innerHTML = topBar('Live board', S.F.fair.name, '<button type="button" class="lnk" id="bback" aria-label="Back">‹</button>') + '<div class="wrap" id="bbox"><div class="skel b"></div></div>';
+  pill(); $('bback').onclick = () => { clearTimeout(S.bT); home(); }; draw();
+}
+
 /* ---------------------------------------------------------------- Office (owner, Rahul, Alisha): fair stock, warehouse picks, phones, Pratham Excel */
 const XLSX_URL = 'https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js';
 let xlsxP; const xlsx = () => xlsxP || (xlsxP = new Promise((ok, no) => { if (window.XLSX) return ok(window.XLSX); const s = document.createElement('script'); s.src = XLSX_URL; s.onload = () => ok(window.XLSX); s.onerror = () => { xlsxP = null; no(new Error('Excel tool did not load: check the internet.')); }; document.head.appendChild(s); }));
@@ -509,7 +565,7 @@ function sheetOf(X, rows, widths) {   // house style: navy bold header, thin bor
   for (let r = R.s.r; r <= R.e.r; r++) for (let c = R.s.c; c <= R.e.c; c++) { const a = X.utils.encode_cell({ r: r, c: c }); if (ws[a]) ws[a].s = r === 0 ? XS.h : XS.c; }
   ws['!cols'] = (widths || rows[0].map(() => 12)).map(w => ({ wch: w })); ws['!freeze'] = { xSplit: 0, ySplit: 1 }; ws['!views'] = [{ state: 'frozen', ySplit: 1 }]; return ws;
 }
-const TPL_HEAD = ['Design', 'Source', 'Group', 'Fit', 'MRP', 'Total pcs', 'Size ratio', 'S 28', 'M 30', 'L 32', 'XL 34', '2XL 36', '3XL 38', '4XL 40', '5XL 42', '6XL 44', 'Extra order (Yes)'];
+const TPL_HEAD = ['Design', 'Source', 'Group', 'Fit', 'MRP', 'Total pcs', 'Size ratio', 'S 28', 'M 30', 'L 32', 'XL 34', '2XL 36', '3XL 38', '4XL 40', '5XL 42', '6XL 44', 'Extra pcs (number, or Yes = no limit)'];
 async function office(tab) {
   S.view = 'office'; const u = S.sess.user;
   const tabs = (u.ofc ? [['stock', 'Fair stock'], ['up', 'Upload'], ['wh', 'From warehouse']] : []).concat([['ph', 'Phones'], ['px', 'Pratham Excel']]);
@@ -527,7 +583,7 @@ async function office(tab) {
 }
 async function ofcLoad() {   // working copy of the fair stock list: design -> { d, g, fit, mrp, po, wh, ao, extra, ratio, core }
   const r = await call('api_fapOfc'); S.ofc = r; S.W = {};
-  r.rows.forEach(x => { S.W[x[0]] = { d: x[0], g: x[1], fit: x[2], mrp: x[3], po: x[4], wh: x[5], ao: !!x[6], extra: !!x[7], ratio: x[8], core: !!x[9] }; });
+  r.rows.forEach(x => { S.W[x[0]] = { d: x[0], g: x[1], fit: x[2], mrp: x[3], po: x[4], wh: x[5], ao: !!x[6], extra: !!x[7], xn: Number(x[7]) > 0 ? Number(x[7]) : 0, ratio: x[8], core: !!x[9] }; });
   S.Wdirty = false;
 }
 const srcOf = w => [sum(w.po) ? 'PO' : '', sum(w.wh) ? 'WH' : '', w.ao ? 'As order' : ''].filter(Boolean).join(' + ') || '–';
@@ -540,15 +596,18 @@ function ofcStock(box) {
     '<button type="button" class="btn" id="osave" style="margin-bottom:10px">Save fair stock…</button>' +
     '<div class="card" style="padding:4px 10px">' + (L.slice(0, 300).map(w => '<div class="rv" style="padding:8px 0;display:flex;gap:8px;align-items:center"><div style="flex:1;min-width:0"><b>' + esc(w.d) + '</b> <span class="xs mut">' + esc(w.g) + ' · ' + esc(w.fit) + ' · ' + rs(w.mrp) + '</span>' +
       '<div class="xs">' + esc(srcOf(w)) + ' · ' + (w.ao && !sum(w.po) && !sum(w.wh) ? 'no limit' + (w.ratio ? ' · ratio ' + esc(w.ratio) : '') : fmt(sum(w.po) + sum(w.wh)) + ' pcs · ' + w.po.map((v, i) => v + w.wh[i] ? SZ[i] + (v + w.wh[i]) : '').filter(Boolean).join(' ')) + '</div></div>' +
-      '<label class="xs" style="display:flex;gap:4px;align-items:center;white-space:nowrap"><input type="checkbox" data-x="' + esc(w.d) + '"' + (w.extra || w.core ? ' checked' : '') + (w.core ? ' disabled' : '') + '> ' + (w.core ? 'Extra (core)' : 'Extra order') + '</label>' +
+      (S.ofc.ex ? '<label class="xs" style="display:grid;gap:2px;text-align:center">' + (w.core ? 'Core: extra pcs' : 'Extra pcs') + '<input type="number" inputmode="numeric" min="0" data-xn="' + esc(w.d) + '" value="' + (w.xn || '') + '" placeholder="' + (w.core || w.extra ? 'no limit' : '0') + '" style="width:76px;border:1px solid var(--grey);border-radius:8px;padding:6px;font-size:15px;text-align:right"></label>'
+        : '<span class="xs mut">' + (w.xn ? 'extra ' + w.xn + ' pcs' : w.core || w.extra ? 'extra: no limit' : '') + '</span>') +
       '<button type="button" class="lnk xs" data-rm="' + esc(w.d) + '" aria-label="Remove ' + esc(w.d) + '">✕</button></div>').join('') || '<p class="mut sm">No designs.</p>') + (L.length > 300 ? '<p class="xs mut">First 300 shown: type to find.</p>' : '') + '</div>';
   $('oq').oninput = e => { S.ofcQ = e.target.value; clearTimeout(S.oqT); S.oqT = setTimeout(() => { ofcStock(box); const i = $('oq'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }, 250); };
   box.querySelectorAll('[data-f]').forEach(b => b.onclick = () => { S.ofcF = b.dataset.f; ofcStock(box); });
-  box.querySelectorAll('[data-x]').forEach(c => c.onchange = () => { W[c.dataset.x].extra = c.checked; S.Wdirty = true; });
+  box.querySelectorAll('[data-xn]').forEach(i => i.onchange = () => {   // the same pieces on every colour of the family (owner 15 Dec: a family is one unit)
+    const v = Math.max(0, Math.floor(Number(i.value) || 0)), fam = (S.ofc.fam || {})[i.dataset.xn], L = fam ? Object.values(W).filter(w => S.ofc.fam[w.d] === fam) : [W[i.dataset.xn]];
+    L.forEach(w => { w.xn = v; w.extra = v > 0 || w.core; }); S.Wdirty = true; if (L.length > 1) toast('Extra ' + v + ' pcs on ' + L.length + ' colours of the family'); ofcStock(box); });
   box.querySelectorAll('[data-rm]').forEach(b => b.onclick = () => { if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Remove?'; return; } delete W[b.dataset.rm]; S.Wdirty = true; ofcStock(box); });
   $('osave').onclick = () => ofcSave(box);
 }
-const ofcRows = () => Object.values(S.W).map(w => [w.d, w.g, w.fit, w.mrp, w.po, w.wh, w.ao ? 1 : 0, w.extra ? 1 : 0, w.ratio || '']);
+const ofcRows = () => Object.values(S.W).map(w => [w.d, w.g, w.fit, w.mrp, w.po, w.wh, w.ao ? 1 : 0, w.xn > 0 ? String(w.xn) : w.extra ? 'Yes' : '', w.ratio || '']);
 async function ofcSave(box) {
   const b = $('osave'); b.disabled = true; b.textContent = 'Checking…';
   try {
@@ -583,7 +642,7 @@ function ofcUpload(box) {
         let sz = szc.map(c => c >= 0 ? Math.max(0, Math.round(Number(r[c]) || 0)) : 0);
         if (!sum(sz) && ratio && tot) { const parts = ratio.split(/[:\s,]+/).map(Number).filter(x => x >= 0 && isFinite(x)); sz = scaleTo(spread(parts, (S.ofc.sets || {})[fit]), tot); }
         const why = !sum(sz) && src !== 'ao' ? 'no pieces (give Total pcs + Size ratio, or the sizes)' : tot && sum(sz) && sum(sz) !== tot && !ratio ? 'sizes add to ' + sum(sz) + ', total says ' + tot : '';
-        if (why) bad.push('Row ' + (j + 2) + ' ' + d + ': ' + why); else rows.push({ d: d, src: src, g: String(r[ci.g] || '').trim().toUpperCase(), fit: fit, mrp: Number(r[ci.mrp]) || 0, sz: sz, ratio: ratio, ex: /^y/i.test(String(ci.ex >= 0 ? r[ci.ex] : '')) });
+        if (why) bad.push('Row ' + (j + 2) + ' ' + d + ': ' + why); else rows.push({ d: d, src: src, g: String(r[ci.g] || '').trim().toUpperCase(), fit: fit, mrp: Number(r[ci.mrp]) || 0, sz: sz, ratio: ratio, ex: /^y|^\d/i.test(String(ci.ex >= 0 ? r[ci.ex] : '')), xn: Math.max(0, Math.floor(Number(ci.ex >= 0 ? r[ci.ex] : 0) || 0)) });
       });
       S.upRows = rows;
       out.innerHTML = '<p class="sm"><b>' + rows.length + '</b> rows read · ' + fmt(sum(rows.map(r => sum(r.sz)))) + ' pcs · as order ' + rows.filter(r => r.src === 'ao').length + '</p>' + (bad.length ? '<div class="band xs warn">' + bad.slice(0, 30).map(esc).join('<br>') + '</div>' : '') +
@@ -592,7 +651,7 @@ function ofcUpload(box) {
       $('uput').onclick = () => {
         const W = S.W; if ($('urep').checked) Object.values(W).forEach(w => { w.po = z9(); w.ao = false; if (!sum(w.wh)) delete W[w.d]; });
         S.upRows.forEach(r => { const w = W[r.d] || (W[r.d] = { d: r.d, g: r.g, fit: r.fit, mrp: r.mrp, po: z9(), wh: z9(), ao: false, extra: false, ratio: '', core: (S.ofc.core || []).includes(r.d) });
-          if (r.g) w.g = r.g; if (r.fit) w.fit = r.fit; if (r.mrp) w.mrp = r.mrp; if (r.ratio) w.ratio = r.ratio; if (r.ex) w.extra = true;
+          if (r.g) w.g = r.g; if (r.fit) w.fit = r.fit; if (r.mrp) w.mrp = r.mrp; if (r.ratio) w.ratio = r.ratio; if (r.ex && S.ofc.ex) { w.extra = true; if (r.xn) w.xn = r.xn; }
           if (r.src === 'ao') w.ao = true; else if (r.src === 'wh') w.wh = r.sz; else w.po = r.sz; });
         S.Wdirty = true; toast(S.upRows.length + ' rows in the list: check and Save'); office('stock'); };
     } catch (er) { out.innerHTML = '<p class="warn">' + esc(er.message) + '</p>'; }
@@ -628,10 +687,10 @@ async function pratham(box) {
   box.innerHTML = '<div class="card"><h3>Pratham Excel</h3><p class="sm mut">Every saved order line with its mark: stock, extra booking, extra booking (core), back-order, as order. One sheet with all lines and one sheet per mark.</p><button type="button" class="btn" id="pxgo"' + (fair ? '' : ' disabled') + '>Download for ' + esc(fair || 'the fair') + '</button></div>';
   $('pxgo').onclick = async () => { const b = $('pxgo'); b.disabled = true; b.textContent = 'Preparing…';
     try {
-      const [X, r] = await Promise.all([xlsx(), call('api_fapPratham', fair)]), head = ['Order', 'Date', 'Party code', 'Party', 'Salesman', 'Design', 'Group', 'Fit', 'MRP'].concat(SZ.map((s, i) => s + ' ' + WZ[i]), ['Pcs', 'Mark', 'Source']);
+      const [X, r] = await Promise.all([xlsx(), call('api_fapPratham', fair)]), head = ['Order', 'Date', 'Party code', 'Party', 'Salesman', 'Design', 'Group', 'Fit', 'MRP'].concat(SZ.map((s, i) => s + ' ' + WZ[i]), ['Pcs', 'Mark', 'Source', 'Ratio']);
       const all = [head], by = {};
-      r.orders.forEach(o => o.lines.forEach(l => { const row = [o.no, o.date, o.code, o.party, o.exec, l[0], l[1], l[2], l[3]].concat(l[4], [sum(l[4]), MARK[l[5]] || l[5], l[6]]); all.push(row); (by[MARK[l[5]] || l[5]] = by[MARK[l[5]] || l[5]] || [head]).push(row); }));
-      const wb = X.utils.book_new(), w = [7, 10, 10, 26, 16, 12, 14, 8, 8].concat(SZ.map(() => 7), [7, 18, 12]);
+      r.orders.forEach(o => o.lines.forEach(l => { const row = [o.no, o.date, o.code, o.party, o.exec, l[0], l[1], l[2], l[3]].concat(l[4], [sum(l[4]), MARK[l[5]] || l[5], l[6], l[7] ? 'Ratio changed' : '']); all.push(row); (by[MARK[l[5]] || l[5]] = by[MARK[l[5]] || l[5]] || [head]).push(row); }));
+      const wb = X.utils.book_new(), w = [7, 10, 10, 26, 16, 12, 14, 8, 8].concat(SZ.map(() => 7), [7, 18, 12, 14]);
       X.utils.book_append_sheet(wb, sheetOf(X, all, w), 'All lines'); Object.keys(by).forEach(k => X.utils.book_append_sheet(wb, sheetOf(X, by[k], w), k.slice(0, 31)));
       X.writeFile(wb, 'Fair orders for Pratham - ' + fair + '.xlsx'); toast((all.length - 1) + ' lines');
     } catch (e) { toast(e.message); } b.disabled = false; b.textContent = 'Download for ' + fair; };
