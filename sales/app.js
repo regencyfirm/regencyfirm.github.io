@@ -2,11 +2,11 @@
    Everything it shows is kept in the phone's own store (IndexedDB) and drawn from there first; the server (Sap.js in the Regency app)
    is asked in the background. Orders, visits, payment notes, papers (drop.js) and money collected at the shop go into an outbox and are sent when the signal is back. */
 'use strict';
-const VER = '2026-12-30s';
+const VER = '2026-12-30t';
 const Q = new URLSearchParams(location.search);
 const API = Q.get('api') || 'https://script.google.com/macros/s/AKfycbwoCvLVjMpwo2BGd6uI_JyBPwTSpCSXsK3ePJZ4EWqN51uE-QhdabSFTRNRWLPjGd0Jbw/exec';
 const TEST = Q.has('test');
-const T = TEST ? { out: 900, ref: 3000 } : { out: 8000, ref: 600000 };   // outbox try; data refresh every 10 min while open
+const T = TEST ? { out: 900, ref: 3000, again: 900 } : { out: 8000, ref: 600000, again: 60000 };   // outbox try; data refresh every 10 min while open
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmt = n => Math.round(Number(n) || 0).toLocaleString('en-IN');
@@ -620,13 +620,14 @@ async function flush() {
   try {
     for (const it of S.ob.slice()) {
       if (!S.ob.includes(it) || (it.kind === 'trv' && (it.no || it.uid !== S.sess.user.id))) continue;   // replaced by a newer one; refused (he corrects it, its photos do not go again and again); or typed by another login on this phone: a claim is only its own man's
+      if (!/^rs/.test(it.kind) && ((it.uid && it.uid !== S.sess.user.id) || (it.err && Date.now() - (it.tried || 0) < T.again))) continue;   // another login's: it goes in its own man's name when he signs in; refused a moment ago: not again every 8 seconds, photo and all
       if (/^rs/.test(it.kind)) { if (await rspSend(it)) continue; break; }   // RS stores (rs.js)
       const here = () => !it.zone || it.zone === curZone();   // the copy on screen is that zone's
       let args = it.kind === 'note' || it.kind === 'ret' || it.kind === 'dparty' || it.kind === 'trv' ? [it.x] : [it.x, it.zone];
       if (it.kind === 'drop') try { args = [await dropArgs(it.x)]; } catch (e) { continue; }   // two pages become one PDF: that needs the internet once
       let r; try { r = await call(FN[it.kind], ...args); } catch (e) { if (!e.srv) break; r = { error: e.message, thrown: 1 }; }
       if (r && r.retry) continue;   // the first try is still being saved: asked again in a moment
-      if (r && r.error && !(it.kind === 'trv' && r.locked)) { if (!S.ob.includes(it)) continue; it.no = r.thrown ? 0 : 1; it.err = r.error; await DB.put('outbox', it.pid, it); if (it.no && it.kind === 'trv') trvNo(it); continue; }
+      if (r && r.error && !(it.kind === 'trv' && r.locked)) { if (!S.ob.includes(it)) continue; it.no = r.thrown ? 0 : 1; it.err = r.error; it.tried = Date.now(); await DB.put('outbox', it.pid, it); if (it.no && it.kind === 'trv') trvNo(it); continue; }
       await DB.del('outbox', it.pid); S.ob = S.ob.filter(x => x.pid !== it.pid);
       if (it.kind === 'drop') dropGot(it, r);
       if (it.kind === 'trv') trvSent(it, r || {});
