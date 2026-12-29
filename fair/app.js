@@ -2,11 +2,11 @@
    Everything the phone needs is kept in its own store (IndexedDB): the fair stock, parties, last fair orders, targets, photos,
    the order being taken (saved on every tap) and the orders waiting to send (outbox). The server is the Regency app (Fap.js). */
 'use strict';
-const VER = '2026-12-29c';
+const VER = '2026-12-29d';
 const Q = new URLSearchParams(location.search);
 const API = Q.get('api') || 'https://script.google.com/macros/s/AKfycbwoCvLVjMpwo2BGd6uI_JyBPwTSpCSXsK3ePJZ4EWqN51uE-QhdabSFTRNRWLPjGd0Jbw/exec';
 const TEST = Q.has('test');   // short timers for the checks before go-live
-const T = TEST ? { bal: 1500, draft: 1500, out: 900 } : { bal: 20000, draft: 30000, out: 8000 };
+const T = TEST ? { bal: 1500, draft: 1500, out: 900 } : { bal: 15000, draft: 30000, out: 8000 };
 const SZ = ['S', 'M', 'L', 'XL', '2XL', '3XL', '4XL', '5XL', '6XL'], WZ = ['28', '30', '32', '34', '36', '38', '40', '42', '44'];
 const MARK = { '': 'Stock', EXTRA: 'Extra booking', 'EXTRA CORE': 'Extra booking (core)', BO: 'Back-order', 'AS ORDER': 'As order' };
 const $ = id => document.getElementById(id);
@@ -282,16 +282,16 @@ async function loadFair(name) {
 
 /* ---------------------------------------------------------------- party */
 function partyPick(card) {   // card: a practice round { no, t } (practice.js)
-  S.view = 'party'; const F = PR.on ? { fair: { name: 'Practice card ' + prShow(card.no) }, parties: prParties() } : S.F, me = F.me ? F.me.name : '';
-  app().innerHTML = topBar('Which party?', F.fair.name, '<button type="button" class="lnk" id="pback" aria-label="Back">‹</button>') +
-    '<div class="wrap"><input class="in" id="pq" placeholder="Type part of the name or code" autocomplete="off"><label class="sm" style="display:' + (PR.on ? 'none' : 'flex') + ';gap:8px;align-items:center;margin:10px 0"><input type="checkbox" id="ptest"> Test order (counts nowhere)</label><div id="pl"></div></div>';
+  S.view = 'party'; const F = PR.on ? { fair: { name: pt('cardOf', prShow(card.no)) }, parties: prParties() } : S.F, me = F.me ? F.me.name : '';
+  app().innerHTML = topBar(PR.on ? pt('whichP') : 'Which party?', F.fair.name, '<button type="button" class="lnk" id="pback" aria-label="Back">‹</button>') +
+    '<div class="wrap"><input class="in" id="pq" placeholder="' + (PR.on ? pt('findP') : 'Type part of the name or code') + '" autocomplete="off"><label class="sm" style="display:' + (PR.on ? 'none' : 'flex') + ';gap:8px;align-items:center;margin:10px 0"><input type="checkbox" id="ptest"> Test order (counts nowhere)</label><div id="pl"></div></div>';
   pill();
   const show = () => {
     const q = $('pq').value.trim().toUpperCase();
     const L = F.parties.filter(p => !q || String(p[1]).toUpperCase().includes(q) || String(p[0]).toUpperCase().includes(q))
       .sort((a, b) => ((b[3] === me) - (a[3] === me)) || (b[4] - a[4]) || String(a[1]).localeCompare(String(b[1]))).slice(0, 50);
     $('pl').innerHTML = L.length ? L.map(p => '<button type="button" class="pk" data-c="' + esc(p[0]) + '"><b>' + esc(p[1]) + '</b><div class="xs mut">' + esc(PR.on ? p[0] : p[3] || '') + (p[4] && !PR.on ? ' · target ' + fmt(p[4]) : '') + (PR.on ? '' : ' · last fair ' + fmt(p[6]) + ' pcs') + (!PR.on && bookedOf(p[0]) ? ' · booked ' + fmt(bookedOf(p[0])) : '') + '</div>' +
-'</button>').join('') : '<p class="mut sm">No party matches.</p>';
+'</button>').join('') : '<p class="mut sm">' + (PR.on ? pt('noP') : 'No party matches.') + '</p>';
     $('pl').querySelectorAll('[data-c]').forEach(b => b.onclick = () => { const p = F.parties.find(x => x[0] === b.dataset.c);
       if (PR.on) { S.ord = { pid: 'PRAC' + pid(), prac: card.no, card: card.card, day: card.day, code: p[0], party: p[1], test: true, lines: [], cur: null, started: card.t, boOk: {} }; UNDO = []; keepOrd(); return orderScreen(); }
       S.ord = { pid: pid(), fair: F.fair.name, code: p[0], party: p[1], exec: p[3], test: $('ptest').checked, lines: [], cur: null, started: Date.now(), lastOpen: true, boOk: {} }; keepOrd(); orderScreen(); });
@@ -309,7 +309,7 @@ function meterHtml(o, review) {
 '</div>';   // owner 29 Dec: no dues shown at the fair
 }
 function lastHtml(o) {
-  if (PR.on) return '<div class="band sm">Practice card <b>' + prShow(o.prac) + '</b> · listen to the party, scan, set the sizes</div>';
+  if (PR.on) return '<div class="band sm">' + pt('cardOf', '<b>' + prShow(o.prac) + '</b>') + ' · ' + pt('listen') + '</div>';
   const L = (S.F.last || {})[o.code];
   if (!L) return '<div class="band xs mut">No order at an earlier fair in the app.</div>';
   const rsv = sum(L.lines.map(l => sum(l[2]) * mrpOf(l[0]))), G = {};
@@ -326,7 +326,7 @@ const dmy = s => { const m = /^(\d{4})-(\d\d)-(\d\d)/.exec(String(s || '')); ret
 const plural = (n, w) => fmt(n) + ' ' + w + (n === 1 ? '' : 's');
 function orderScreen(carry) {
   S.view = 'order'; const o = S.ord;
-  app().innerHTML = topBar(o.party, (PR.on ? 'PRACTICE' : (o.test ? 'TEST · ' : '') + S.F.fair.name), '<button type="button" class="lnk" id="oback" aria-label="Orders">‹</button>', '<button type="button" class="lnk" id="orev">Review ›</button>') +
+  app().innerHTML = topBar(o.party, (PR.on ? pt('prac') : (o.test ? 'TEST · ' : '') + S.F.fair.name), '<button type="button" class="lnk" id="oback" aria-label="Orders">‹</button>', '<button type="button" class="lnk" id="orev">Review ›</button>') +
     '<div class="wrap">' + (carry ? '<div class="banner" id="ocarry"><span style="flex:1">Carry on: this order was open' + (o.cur ? ' at ' + esc(o.cur) : '') + '. Nothing was lost.</span><button type="button" class="lnk" id="ocx" aria-label="Close">✕</button></div>' : '') +
     meterHtml(o) + '<div id="olw">' + lastHtml(o) + '</div><div id="odes"></div><div class="pad"></div></div>' +
     '<div class="bar"><div class="in2"><div class="tot" id="otot"></div><div class="row"><button type="button" class="lnk sm" id="otype">type</button><button type="button" class="btn" id="oscan">Scan next tag</button><button type="button" class="lnk sm" id="oundo">undo</button></div></div></div>';
@@ -467,7 +467,7 @@ function review() {
   const last = (fd().last || {})[o.code], G = {}; L.forEach(l => { const k = grpOf(l.d) + ' · ' + (l.fit || '–'); (G[k] = G[k] || [0, 0])[1] += linePcs(l); });
   if (last) last.lines.forEach(l => { const k = grpOf(l[0]) + ' · ' + (l[1] || '–'); (G[k] = G[k] || [0, 0])[0] += sum(l[2]); });
   const fitRows = Object.keys(byFit).sort().map(f => { const q = byFit[f], s = sets[f]; return '<tr><td><b>' + esc(f) + '</b></td><td>' + q.map((v, i) => v ? SZ[i] + v : '').filter(Boolean).join(' ') + '</td><td class="n"><b>' + (ratioOf(q) || '–') + '</b></td><td class="n mut">' + (s ? ratioOf(s) : '–') + '</td></tr>'; }).join('');
-  app().innerHTML = topBar('Review · ' + o.party, (PR.on ? 'PRACTICE · ' : o.test ? 'TEST · ' : '') + L.length + ' designs · ' + fmt(ordPcs(o)) + ' pcs · ' + rs(ordRs(o)), '<button type="button" class="lnk" id="rback" aria-label="Back to order">‹</button>') +
+  app().innerHTML = topBar('Review · ' + o.party, (PR.on ? pt('prac') + ' · ' : o.test ? 'TEST · ' : '') + L.length + ' designs · ' + fmt(ordPcs(o)) + ' pcs · ' + rs(ordRs(o)), '<button type="button" class="lnk" id="rback" aria-label="Back to order">‹</button>') +
     '<div class="wrap">' + meterHtml(o, true) +
     (PR.on ? '' : '<div class="card"><h3>Against last fair</h3><table class="t" style="margin-top:6px"><thead><tr><th>Group · fit</th><th class="n">Last fair</th><th class="n">Now</th></tr></thead><tbody>' +
       (Object.keys(G).sort().map(k => '<tr><td>' + esc(k) + '</td><td class="n">' + fmt(G[k][0]) + '</td><td class="n"><b>' + fmt(G[k][1]) + '</b></td></tr>').join('') || '<tr><td colspan="3" class="mut">Nothing yet.</td></tr>') +
@@ -481,8 +481,8 @@ function review() {
         (sum(l.ex) ? '<span class="tag amb">extra ' + sum(l.ex) + '</span>' : '') + (sum(l.bo) ? '<span class="tag amb">back-order ' + sum(l.bo) + '</span>' : '') + (kind(l.d) === 'ao' ? '<span class="tag ao">as order</span>' : '') + (kind(l.d) === 'nf' ? '<span class="tag red">not in fair list</span>' : '') +
         '</div><div style="text-align:right"><b>' + linePcs(l) + '</b><div class="xs mut">' + rs(linePcs(l) * mrpOf(l.d)) + '</div></div></div></div>';
     }).join('') : '<p class="mut sm" style="padding:10px 0">No designs yet.</p>') + '</div>' +
-    '<p class="xs mut">' + (PR.on ? 'Practice: next you see what was right and wrong.' : 'Nothing goes to the party. The order goes to the office.') + '</p><div class="pad"></div></div>' +
-    '<div class="bar"><div class="in2"><div class="tot"><span><b>' + L.length + '</b> design' + (L.length === 1 ? '' : 's') + ' · <b>' + fmt(ordPcs(o)) + '</b> pcs</span><b>' + rs(ordRs(o)) + '</b></div><div class="row"><button type="button" class="btn" id="rsave"' + (L.length ? '' : ' disabled') + '>' + (PR.on ? 'Finish practice order' : 'Save order') + '</button></div></div></div>';
+    '<p class="xs mut">' + (PR.on ? pt('nextSee') : 'Nothing goes to the party. The order goes to the office.') + '</p><div class="pad"></div></div>' +
+    '<div class="bar"><div class="in2"><div class="tot"><span><b>' + L.length + '</b> design' + (L.length === 1 ? '' : 's') + ' · <b>' + fmt(ordPcs(o)) + '</b> pcs</span><b>' + rs(ordRs(o)) + '</b></div><div class="row"><button type="button" class="btn" id="rsave"' + (L.length ? '' : ' disabled') + '>' + (PR.on ? pt('finish') : 'Save order') + '</button></div></div></div>';
   pill();
   document.querySelectorAll('img[data-th]').forEach(i => thumb(i, i.dataset.th));
   $('rback').onclick = () => orderScreen(); $('rsave').onclick = saveOrder;
@@ -500,7 +500,9 @@ function swipe(row) {
   inner.addEventListener('pointerup', up); inner.addEventListener('pointercancel', up);
   inner.addEventListener('click', () => { if (moved) return; S.ord.cur = row.dataset.d; keepOrd(); orderScreen(); });
 }
-async function saveOrder() {
+let saving = false;
+async function saveOrder() { if (saving || !S.ord) return; saving = true; try { await saveOrder1(); } finally { saving = false; } }   // two quick taps = one order
+async function saveOrder1() {
   if (PR.on || S.ord.prac) return prFinish();   // a practice order never goes near the real ones
   const o = S.ord, lines = [];
   o.lines.forEach(l => { const r = stOf(l.d), src = r ? r[3] : 'Not in list', k = kind(l.d); if (rcOf(l)) l.scan = String(l.scan || l.d).slice(0, 26) + '|RC';
@@ -510,10 +512,10 @@ async function saveOrder() {
   if (!lines.length) return;
   const item = { pid: o.pid, fair: o.fair, o: { pid: o.pid, code: o.code, test: !!o.test, lines: lines }, party: o.party, at: new Date().toISOString() };
   const pcs = sum(lines.map(l => sum(l[2])));
-  await DB.put('outbox', o.pid, item); S.ob.push(item);
+  let kept = true; await DB.put('outbox', o.pid, item).catch(() => { kept = false; }); S.ob.push(item);
   S.hist.unshift({ pid: o.pid, party: o.party, pcs: pcs, test: !!o.test, at: new Date().toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) }); S.hist = S.hist.slice(0, 60); await DB.put('kv', 'hist', S.hist);
   S.ord = null; UNDO = []; await saveChain; await DB.del('kv', 'ord'); buzz([20, 40, 20]);
-  home(); toast('Saved on this phone · ' + fmt(pcs) + ' pcs · sending'); flush();
+  home(); toast(kept ? 'Saved on this phone · ' + fmt(pcs) + ' pcs · sending' : 'This phone is full: keep the app open until the order is sent'); flush();
 }
 
 /* ---------------------------------------------------------------- background: outbox, draft copy, live balance */

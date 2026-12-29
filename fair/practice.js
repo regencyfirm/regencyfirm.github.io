@@ -2,6 +2,7 @@
    out; the other phone books it on the real order screens; the app compares the two and says what was right and wrong. Then they swap.
    Works without internet: the day's list sits on the phone, the card is worked out from its number, finished rounds wait and go later.
    Nothing here touches a real order: own order (S.ord.prac, kept under 'pord'), own waiting list ('pout'), own server calls (Frp.js).
+   Every word on these screens comes from words.js in the language the person picked; what goes to the office stays English.
    Loaded before app.js; everything is called after both are in. All names start with pr / PR. */
 'use strict';
 document.head.insertAdjacentHTML('beforeend', '<style>' + [
@@ -12,9 +13,17 @@ document.head.insertAdjacentHTML('beforeend', '<style>' + [
   '.prsz{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.prsz span{border:1px solid var(--line);border-radius:10px;padding:6px 10px;font-size:14px;background:#fff}.prsz span b{font-size:18px;color:var(--navy)}.prsz .ch{border-color:var(--amb);background:var(--ambg)}.prsz .ch b{color:var(--amb)}',
   '.prtag{background:#fff;text-align:center;padding:12px 0 4px}.prtag svg{width:100%;max-width:330px;height:76px;display:block;margin:0 auto}',
   '.prbig{font-size:40px;font-weight:700;line-height:1.1}.prbig.ok{color:var(--grn)}.prbig.no{color:var(--amb)}.prr{border-top:1px solid var(--line);padding:10px 0;display:flex;gap:10px}.prr i{font-style:normal;font-weight:700;width:18px;flex:none;color:var(--grn)}.prr:first-child{border-top:0}.prr.x i{color:var(--deep)}',
+  '.prlg{display:flex;gap:6px;margin:0 0 12px}.prlg .chip{flex:1;min-width:0;min-height:44px;padding:0 2px;font-size:14px}body.prac .top .t b{line-height:1.7;margin:-2px 0}body.prac h1,body.prac h2,body.prac h3{line-height:1.45}.prwho{display:flex;align-items:center;gap:10px;margin:0 0 12px;font-size:15px;font-weight:600}.prwho .prsl{flex:1;min-width:0;min-height:44px;border:1.5px solid var(--grey);border-radius:12px;padding:8px 10px;font-size:16px;background:#fff}',
   '.prst{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;text-align:center}.prst b{display:block;font-size:22px;color:var(--navy)}.prst span{font-size:12px;color:var(--mut)}'
 ].join('') + '</style>');
-document.addEventListener('DOMContentLoaded', () => document.body.insertAdjacentHTML('beforeend', '<div id="prband" role="status">PRACTICE · nothing here is a real order</div>'));
+document.addEventListener('DOMContentLoaded', () => document.body.insertAdjacentHTML('beforeend', '<div id="prband" role="status"></div>'));
+
+/* ---------------------------------------------------------------- the person's own language (words.js) */
+let PLG = 0;
+const prFill = (t, a) => String(t).replace(/\{(\d)\}/g, (m, i) => a[i]);
+const pt = (k, ...a) => prFill((PW[k] && (PW[k][PLG] || PW[k][0])) || k, a), ptEn = (k, ...a) => prFill(PW[k][0], a);
+const prLgKey = () => 'rg_prl_' + (S.sess ? S.sess.user.id : '');
+function prLang(i) { if (i != null) { PLG = i; try { localStorage.setItem(prLgKey(), i); } catch (e) { /* this visit only */ } } else { let n = 0; try { n = Number(localStorage.getItem(prLgKey())) || 0; } catch (e) { /* English */ } PLG = PLANG[n] ? n : 0; } $('prband').textContent = pt('band'); }
 
 /* ---------------------------------------------------------------- when, and in or out of practice */
 const PR = { on: false, list: null, F: null, ord: null, real: null, out: [], hist: [], card: null, tag: 0, busy: false };
@@ -27,13 +36,13 @@ const prCan = () => prDays() || (prMe() && S.sess.user.role === 'Owner' && !!prF
 const fd = () => PR.on && PR.F ? PR.F : S.F;   // the fair data the order screens read: the practice list, or the real fair
 
 function prEnter() {
-  if (PR.on) return; PR.on = true; PR.real = S.ord; S.ord = PR.ord; UNDO = []; document.body.classList.add('prac');
+  if (PR.on) return; prLang(); PR.on = true; PR.real = S.ord; S.ord = PR.ord; UNDO = []; document.body.classList.add('prac');
 }
 function prLeave() {   // back to real orders: the open real order comes back as it was
   if (!PR.on) return; PR.ord = S.ord; S.ord = PR.real; PR.real = null; PR.on = false; UNDO = []; document.body.classList.remove('prac');
 }
 function prTick() {   // the first fair day has come while practice was open: real orders from now on
-  if (!PR.on || prCan()) return; prLeave(); PR.ord = null; DB.del('kv', 'pord'); document.querySelectorAll('.modal,.cam').forEach(m => m.remove()); home(); toast('Practice is over. This is the real fair app now.');
+  if (!PR.on || prCan()) return; prLeave(); PR.ord = null; DB.del('kv', 'pord'); document.querySelectorAll('.modal,.cam').forEach(m => m.remove()); home(); toast(pt('overT'));
 }
 const prLand = () => { if (prDays()) prHome(); else home(); };   // where the app opens
 async function prStart() {   // the phone's own copy, read once when the app opens
@@ -52,10 +61,10 @@ function prLoad() {   // today's list, once a day; the same on every phone
   if (prLoading) return prLoading;
   return (prLoading = (async () => {
     if (!S.F) await loadFair(); if (!prCan()) return '';
-    const l = await call('api_frpLoad', S.F.fair.name); if (l.over) return 'Practice is over.'; if (l.soon) return 'Practice starts on ' + dmy(l.soon) + '.';
-    if (!l.items || !l.items.length) return 'No stock to practise with yet. Tell Rahul.';
+    const l = await call('api_frpLoad', S.F.fair.name); if (l.over) return pt('over'); if (l.soon) return pt('soon', dmy(l.soon));
+    if (!l.items || !l.items.length) return pt('noStock');
     prSetList(l); await DB.put('kv', 'plist', l); prPhotos(); return '';
-  })().catch(e => S.net ? e.message : 'No internet: today\'s list comes when it is back.').finally(() => { prLoading = null; }));
+  })().catch(e => S.net ? e.message : pt('noNet')).finally(() => { prLoading = null; }));
 }
 async function prPhotos() {
   try { const have = new Set(await DB.keys('thumbs')), ids = [...new Set(Object.values(PR.F.ph))].filter(i => !have.has(i));
@@ -64,13 +73,20 @@ async function prPhotos() {
 
 /* ---------------------------------------------------------------- the card: the same number gives the same card on every phone with the day's list */
 function prRng(n) { let a = (n * 2654435761) >>> 0; return () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
-const prNo = () => PR.list.day.slice(8) + String(1000 + Math.floor(Math.random() * 9000));   // day of the month + 4 digits
+/* Who books is inside the number: the last 4 digits divided by (people + 1) leave his place in the day's list, 0 = somebody else. So both phones put
+   his own hard designs on the card without internet, and nobody types a name. */
+const prWho = () => (PR.list && PR.list.who) || [], prBase = () => prWho().length + 1;
+function prNo(id) {   // day of the month + 4 digits
+  const m = prBase(), k = prWho().findIndex(w => w[0] === id) + 1; let n = 1000 + Math.floor(Math.random() * 9000); n += (k - n % m + m) % m; if (n > 9999) n -= m;
+  return PR.list.day.slice(8) + n;
+}
 const prShow = no => no.slice(0, 2) + ' ' + no.slice(2);
 function prCard(no) {
   const r = prRng(Number(no)), int = n => Math.floor(r() * n), I = PR.list.items.slice(), n = Math.min(I.length, 4 + int(3)), odd = int(n), lines = [];
-  const p = PR.list.pty[int(PR.list.pty.length)];
+  const p = PR.list.pty[int(PR.list.pty.length)], w = prWho()[Number(no.slice(2)) % prBase() - 1], hard = [];
+  if (w) { const W = w[2].filter(d => I.some(x => x[0] === d)); while (W.length && hard.length < 2) hard.push(W.splice(int(W.length), 1)[0]); }   // up to two designs he gets wrong, as 2nd and 4th
   for (let j = 0; j < n; j++) {
-    const x = I.splice(int(I.length), 1)[0], set = x[5], at = set.map((q, i) => q ? i : -1).filter(i => i >= 0);
+    const h = j % 2 && hard.length ? hard.shift() : '', x = I.splice(h ? I.findIndex(y => y[0] === h) : int(I.length), 1)[0], set = x[5], at = set.map((q, i) => q ? i : -1).filter(i => i >= 0);
     const most = Math.min(3, ...at.map(i => Math.floor(x[4][i] / set[i]))), k = 1 + int(most), q = set.map(v => v * k), ch = [];
     if (at.length > 1 && (j === odd || r() < .25)) {   // the party changes one or two sizes on the spot
       for (let t = 1 + int(Math.min(2, at.length - 1)); t > 0; t--) { const i = at.splice(int(at.length), 1)[0], up = x[4][i] > q[i] && r() < .6; q[i] = up ? q[i] + 1 : q[i] - 1; ch.push(i); }
@@ -94,32 +110,38 @@ const prMine = () => PR.hist.filter(h => h.by === S.sess.user.id);
 function prHome() {
   if (!prCan()) return home(); prEnter(); S.view = 'phome'; clearTimeout(S.bT);
   const l = PR.list, old = !l || l.day !== prToday() || (S.F && l.fair !== S.F.fair.name), T = prMine().filter(h => h.day === prToday()), t = [T.length, 0, 0, 0, 0]; T.forEach(h => { t[1] += h.scans; t[2] += h.all - h.right; t[3] += h.secs; t[4] += h.n; });
-  const o = S.ord, day = prDays() ? Math.round((Date.parse(prToday()) - Date.parse(prFirst())) / 86400000) + 1 : 0;
-  app().innerHTML = topBar('Fair practice', day ? 'Day ' + day + ' of 10 · fair on ' + dmy(prFair()) : 'Trial · opens for staff on ' + dmy(prFirst())) + '<div class="wrap">' +
-    (o && o.prac ? '<button type="button" class="btn" id="prgo" style="margin-bottom:12px">Carry on: card ' + prShow(o.prac) + '</button>' : '') +
-    '<div class="card"><h2>Two people, two phones</h2><p class="sm mut" style="margin:4px 0 12px">One is the party and reads the card. The other books it. Swap after each order.</p>' +
-    '<button type="button" class="btn" id="prread" style="margin-bottom:10px"' + (l ? '' : ' disabled') + '>I am the party: show a card</button><button type="button" class="btn ghost" id="prbook"' + (l ? '' : ' disabled') + '>I book the order</button>' +
-    '<p class="xs mut" id="prls" style="margin:10px 0 0">' + (l ? 'List of ' + dmy(l.day) + ' · ' + l.items.length + ' designs · ' + esc(l.src) : 'Getting today\'s list…') + '</p></div>' +
-    '<div class="card"><h3 style="margin-bottom:8px">You today</h3><div class="prst"><div><b>' + t[0] + '</b><span>orders</span></div><div><b>' + t[1] + '</b><span>scans</span></div><div><b>' + t[2] + '</b><span>mistakes</span></div><div><b>' + (t[4] ? Math.round(t[3] / t[4]) : '–') + '</b><span>sec a design</span></div></div></div>' +
-    '<button type="button" class="lnk sm" id="prreal">Leave practice: real orders ›</button></div>';
+  const o = S.ord, hard = ((prWho().find(w => w[0] === S.sess.user.id) || [])[2] || []).slice(0, 6), day = prDays() ? Math.round((Date.parse(prToday()) - Date.parse(prFirst())) / 86400000) + 1 : 0;
+  app().innerHTML = topBar(pt('title'), day ? pt('dayOf', day, dmy(prFair())) : pt('trial', dmy(prFirst()))) + '<div class="wrap">' +
+    '<div class="prlg" role="group" aria-label="Language">' + PLANG.map((x, i) => '<button type="button" class="chip" data-lg="' + i + '" aria-pressed="' + (i === PLG) + '">' + x + '</button>').join('') + '</div>' +
+    (o && o.prac ? '<button type="button" class="btn" id="prgo" style="margin-bottom:12px">' + pt('carry', prShow(o.prac)) + '</button>' : '') +
+    '<div class="card"><h2>' + pt('two') + '</h2><p class="sm mut" style="margin:4px 0 12px">' + pt('twoT') + '</p>' +
+    '<button type="button" class="btn" id="prread" style="margin-bottom:10px"' + (l ? '' : ' disabled') + '>' + pt('iParty') + '</button><button type="button" class="btn ghost" id="prbook"' + (l ? '' : ' disabled') + '>' + pt('iBook') + '</button>' +
+    '<p class="xs mut" id="prls" style="margin:10px 0 0">' + (l ? pt('list', dmy(l.day), l.items.length) + ' · ' + esc(l.src) : pt('getting')) + '</p></div>' +
+    (hard.length ? '<div class="card"><h3>' + pt('again') + '</h3><p class="sm mut" style="margin:4px 0 0">' + pt('againT') + '</p><p style="margin:8px 0 0;font-weight:700;line-height:1.6">' + hard.map(esc).join(' · ') + '</p></div>' : '') +
+    '<div class="card"><h3 style="margin-bottom:8px">' + pt('you') + '</h3><div class="prst"><div><b>' + t[0] + '</b><span>' + pt('orders') + '</span></div><div><b>' + t[1] + '</b><span>' + pt('scans') + '</span></div><div><b>' + t[2] + '</b><span>' + pt('mist') + '</span></div><div><b>' + (t[4] ? Math.round(t[3] / t[4]) : '–') + '</b><span>' + pt('secD') + '</span></div></div></div>' +
+    '<button type="button" class="lnk sm" id="prreal">' + pt('leave') + '</button></div>';
   pill();
   if ($('prgo')) $('prgo').onclick = () => orderScreen(); $('prread').onclick = () => prRead(); $('prbook').onclick = prAskNo; $('prreal').onclick = home;
-  if (old) prLoad().then(msg => { const el = $('prls'); if (S.view !== 'phome') return; if (msg) { if (el) el.textContent = (PR.list ? 'List of ' + dmy(PR.list.day) + '. ' : '') + msg; } else if (PR.list && PR.list.day === prToday()) prHome(); });
+  document.querySelectorAll('[data-lg]').forEach(b => b.onclick = () => { prLang(+b.dataset.lg); prHome(); });
+  if (old) prLoad().then(msg => { const el = $('prls'); if (S.view !== 'phome') return; if (msg) { if (el) el.textContent = (PR.list ? pt('listOf', dmy(PR.list.day)) + ' ' : '') + msg; } else if (PR.list && PR.list.day === prToday()) prHome(); });
 }
 
 /* ---------------------------------------------------------------- the party's phone: read this out */
+const prLast = v => { try { if (v != null) localStorage.setItem('rg_prw', v); return localStorage.getItem('rg_prw') || ''; } catch (e) { return ''; } };   // who booked last, for the next card
 function prRead(keep) {
-  if (!keep) { PR.card = prCard(prNo()); PR.tag = 0; } S.view = 'pcard'; const c = PR.card, end = PR.tag >= c.lines.length;
-  app().innerHTML = topBar('Party card', 'You are the party: read it out', '<button type="button" class="lnk" id="prback" aria-label="Back">‹</button>') + '<div class="wrap">' +
-    '<div class="card"><div class="xs mut" style="text-align:center">1 · Say the card number</div><div class="prno">' + prShow(c.no) + '</div><div class="xs mut" style="text-align:center;margin-top:6px">2 · Say your name</div><h1 style="text-align:center">' + esc(c.party[1]) + '</h1></div>' +
-    '<p class="xs mut" style="margin:0 0 8px">3 · Order these ' + c.lines.length + ' designs, one at a time. Let them scan the tag on your screen.</p>' +
+  const who = prWho().filter(w => w[0] !== S.sess.user.id);
+  if (!keep) { PR.card = prCard(prNo(who.some(w => w[0] === prLast()) ? prLast() : '')); PR.tag = 0; } S.view = 'pcard'; const c = PR.card, end = PR.tag >= c.lines.length;
+  app().innerHTML = topBar(pt('pcard'), pt('pcardT'), '<button type="button" class="lnk" id="prback" aria-label="Back">‹</button>') + '<div class="wrap">' +
+    (who.length && !PR.tag ? '<label class="prwho"><span>' + pt('who') + '</span><select class="prsl" id="prw"><option value="">' + pt('anyone') + '</option>' + who.map(w => '<option value="' + esc(w[0]) + '"' + (w[0] === prLast() ? ' selected' : '') + '>' + esc(w[1]) + '</option>').join('') + '</select></label>' : '') +
+    '<div class="card"><div class="xs mut" style="text-align:center">' + pt('say1') + '</div><div class="prno">' + prShow(c.no) + '</div><div class="xs mut" style="text-align:center;margin-top:6px">' + pt('say2') + '</div><h1 style="text-align:center">' + esc(c.party[1]) + '</h1></div>' +
+    '<p class="xs mut" style="margin:0 0 8px">' + pt('say3', c.lines.length) + '</p>' +
     c.lines.map((l, j) => { const on = j === PR.tag, r = PR.F.st[l.d], bot = isBottom(l.d);
       return '<div class="prl' + (on ? ' on' : j < PR.tag ? ' old' : '') + '" data-j="' + j + '" role="button" tabindex="0"><div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline"><span class="dz">' + esc(l.d) + '</span><b>' + (j < PR.tag ? '✓ ' : '') + prPcs(l.q) + '</b></div><div class="sm mut">' + esc(r[0]) + ' · ' + esc(r[1]) + '</div>' +
-        (on ? '<div class="prtag">' + prTag(l.d) + '</div><p style="margin:8px 0 0"><b>' + l.k + ' set' + (l.k > 1 ? 's' : '') + (l.ch.length ? ', but change ' + l.ch.map(i => (bot ? WZ : SZ)[i] + ' to ' + l.q[i]).join(' and ') : '') + '</b></p>' +
+        (on ? '<div class="prtag">' + prTag(l.d) + '</div><p style="margin:8px 0 0"><b>' + pt(l.k > 1 ? 'sets' : 'set', l.k) + (l.ch.length ? pt('change', l.ch.map(i => pt('to', (bot ? WZ : SZ)[i], l.q[i])).join(pt('and'))) : '') + '</b></p>' +
           '<div class="prsz">' + l.q.map((q, i) => q || l.ch.includes(i) ? '<span' + (l.ch.includes(i) ? ' class="ch"' : '') + '>' + (bot ? WZ : SZ)[i] + ' <b>' + q + '</b></span>' : '').join('') + '</div>' : '') + '</div>'; }).join('') +
-    '<div class="pad"></div></div><div class="bar"><div class="in2">' + (end ? '<p class="sm" style="margin:0 0 8px;text-align:center">All read out. Their phone shows what was right.</p><button type="button" class="btn" id="prswap">Swap: now I book</button><button type="button" class="lnk sm" id="pragain" style="display:block;margin:4px auto 0">Stay the party: new card</button>'
-      : '<button type="button" class="btn" id="prnext">' + (PR.tag === c.lines.length - 1 ? 'That is all' : 'Next design') + '</button>') + '</div></div>';
-  pill(); $('prback').onclick = prHome;
+    '<div class="pad"></div></div><div class="bar"><div class="in2">' + (end ? '<p class="sm" style="margin:0 0 8px;text-align:center">' + pt('readOut') + '</p><button type="button" class="btn" id="prswap">' + pt('swapB') + '</button><button type="button" class="lnk sm" id="pragain" style="display:block;margin:4px auto 0">' + pt('stay') + '</button>'
+      : '<button type="button" class="btn" id="prnext">' + (PR.tag === c.lines.length - 1 ? pt('all') : pt('next')) + '</button>') + '</div></div>';
+  pill(); $('prback').onclick = prHome; if ($('prw')) $('prw').onchange = e => { prLast(e.target.value); prRead(); };
   document.querySelectorAll('.prl').forEach(b => b.onclick = () => { PR.tag = +b.dataset.j; prRead(true); });
   if ($('prnext')) $('prnext').onclick = () => { PR.tag++; prRead(true); const n = document.querySelector('.prl.on'); if (n) n.scrollIntoView({ block: 'center' }); };
   if (end) { $('prswap').onclick = prAskNo; $('pragain').onclick = () => { prRead(); window.scrollTo(0, 0); }; }
@@ -127,24 +149,25 @@ function prRead(keep) {
 
 /* ---------------------------------------------------------------- the booking phone */
 function prAskNo() {
-  const go0 = () => modal('<h2>Which card?</h2><p class="mut sm">Ask the party for the 6-digit card number.</p><input class="in prin" id="prnoi" type="text" inputmode="numeric" maxlength="7" autocomplete="off" aria-label="Card number"><p class="warn sm" id="prnoe" style="min-height:18px;margin:8px 0 0"></p><div class="acts"><button type="button" class="btn ghost" data-n>Back</button><button type="button" class="btn" data-y>Start</button></div>',
+  const go0 = () => modal('<h2>' + pt('which') + '</h2><p class="mut sm">' + pt('whichT') + '</p><input class="in prin" id="prnoi" type="text" inputmode="numeric" maxlength="7" autocomplete="off" aria-label="' + pt('cardNo') + '"><p class="warn sm" id="prnoe" style="min-height:18px;margin:8px 0 0"></p><div class="acts"><button type="button" class="btn ghost" data-n>' + pt('back') + '</button><button type="button" class="btn" data-y>' + pt('start') + '</button></div>',
     (m, close) => { const i = m.querySelector('#prnoi'), e = m.querySelector('#prnoe'); i.focus();
       const go = () => { const no = i.value.replace(/\D/g, ''), l = PR.list;
-        if (no.length !== 6) { e.textContent = 'The card number has 6 digits.'; return; }
-        if (no.slice(0, 2) !== l.day.slice(8)) { e.textContent = 'That card is from another day\'s list. This phone has the list of ' + dmy(l.day) + '. With internet, open practice again on both phones.'; prLoad(); return; }
+        if (no.length !== 6) { e.textContent = pt('six'); return; }
+        if (no.slice(0, 2) !== l.day.slice(8)) { e.textContent = pt('otherDay', dmy(l.day)); prLoad(); return; }
         close(); partyPick({ no: no, t: Date.now(), day: l.day, card: prCard(no) }); };
       m.querySelector('[data-y]').onclick = go; i.onkeydown = k => { if (k.key === 'Enter') go(); }; m.querySelector('[data-n]').onclick = close; });
   if (S.view !== 'phome') prHome();   // the box always sits over practice home
-  if (S.ord && S.ord.prac) ask('An order is still open', 'Card ' + prShow(S.ord.prac) + ' is not finished. Drop it and start a new one?', 'Start new', 'Keep it').then(y => { if (y) { S.ord = null; DB.del('kv', 'pord'); prHome(); go0(); } else orderScreen(); });
+  if (S.ord && S.ord.prac) ask(pt('open'), pt('openT', prShow(S.ord.prac)), pt('startNew'), pt('keep')).then(y => { if (y) { S.ord = null; DB.del('kv', 'pord'); prHome(); go0(); } else orderScreen(); });
   else go0();
 }
-function prCompare(card, o) {   // one tick for the party and one per design; a wrong size makes that design wrong
-  const nm = (d, q) => q.map((v, i) => v ? lbl(d, i) + ' × ' + v : '').filter(Boolean).join(', ') || 'nothing', book = {}, rows = [];
+function prCompare(card, o) {   // one tick for the party and one per design; a wrong size makes that design wrong. Rows: [right, the line in English for the office, the line in his language]
+  const nm = (d, q) => q.map((v, i) => v ? lbl(d, i) + ' × ' + v : '').filter(Boolean).join(', '), book = {}, rows = [];
+  const row = (ok, k, ...a) => rows.push([ok, ptEn(k, ...a.map(x => x || PW.nothing[0])), pt(k, ...a.map(x => x || pt('nothing')))]);
   o.lines.forEach(l => { const q = l.q.map((v, i) => v + l.ex[i] + l.bo[i]); if (sum(q)) book[l.d] = q; });
-  rows.push(o.code === card.party[0] ? [1, 'Party ' + card.party[1]] : [0, 'Party: the card said ' + card.party[1] + ', you booked ' + o.party]);
+  if (o.code === card.party[0]) row(1, 'rP', card.party[1]); else row(0, 'rPx', card.party[1], o.party);
   card.lines.forEach(l => { const b = book[l.d]; delete book[l.d];
-    rows.push(!b ? [0, l.d + ' was not booked. The card said ' + nm(l.d, l.q)] : b.join() === l.q.join() ? [1, l.d + ' · ' + prPcs(b)] : [0, l.d + ': the card said ' + nm(l.d, l.q) + ', you booked ' + nm(l.d, b)]); });
-  Object.keys(book).forEach(d => rows.push([0, d + ' is not on the card. You booked ' + nm(d, book[d])]));
+    if (!b) row(0, 'rNot', l.d, nm(l.d, l.q)); else if (b.join() === l.q.join()) rows.push([1, l.d + ' · ' + prPcs(b), l.d + ' · ' + prPcs(b)]); else row(0, 'rDiff', l.d, nm(l.d, l.q), nm(l.d, b)); });
+  Object.keys(book).forEach(d => row(0, 'rExtra', d, nm(d, book[d])));
   return rows;
 }
 async function prFinish() {
@@ -157,9 +180,9 @@ async function prFinish() {
   PR.hist.unshift({ by: it.by, day: o.day, scans: scans, n: n, secs: secs, right: right, all: rows.length }); PR.hist = PR.hist.slice(0, 600); await DB.put('kv', 'phist', PR.hist);
   S.ord = null; UNDO = []; await saveChain; await DB.del('kv', 'pord'); buzz([20, 40, 20]);
   S.view = 'pres'; const all = right === rows.length;
-  app().innerHTML = topBar('How it went', 'Card ' + prShow(o.prac)) + '<div class="wrap"><div class="card" style="text-align:center"><div class="prbig ' + (all ? 'ok' : 'no') + '">' + (all ? 'All right' : right + ' of ' + rows.length + ' right') + '</div><p class="sm mut" style="margin:6px 0 0">' + n + ' designs in ' + (secs >= 60 ? Math.floor(secs / 60) + ' min ' : '') + secs % 60 + ' s · ' + Math.round(secs / n) + ' s a design · ' + scans + ' scanned</p></div>' +
-    '<div class="card" style="padding:2px 12px">' + rows.slice().sort((a, b) => a[0] - b[0]).map(r => '<div class="prr' + (r[0] ? '' : ' x') + '"><i>' + (r[0] ? '✓' : '✗') + '</i><span>' + esc(r[1]) + '</span></div>').join('') + '</div><p class="xs mut">Kept as practice only.</p><div class="pad"></div></div>' +
-    '<div class="bar"><div class="in2"><button type="button" class="btn" id="prsw">Swap: now I am the party</button><button type="button" class="lnk sm" id="prhm" style="display:block;margin:4px auto 0">Practice home</button></div></div>';
+  app().innerHTML = topBar(pt('how'), pt('card', prShow(o.prac))) + '<div class="wrap"><div class="card" style="text-align:center"><div class="prbig ' + (all ? 'ok' : 'no') + '">' + (all ? pt('allRight') : pt('nRight', right, rows.length)) + '</div><p class="sm mut" style="margin:6px 0 0">' + pt('took', n, (secs >= 60 ? Math.floor(secs / 60) + ' min ' : '') + secs % 60 + ' s', Math.round(secs / n), scans) + '</p></div>' +
+    '<div class="card" style="padding:2px 12px">' + rows.slice().sort((a, b) => a[0] - b[0]).map(r => '<div class="prr' + (r[0] ? '' : ' x') + '"><i>' + (r[0] ? '✓' : '✗') + '</i><span>' + esc(r[2]) + '</span></div>').join('') + '</div><p class="xs mut">' + pt('kept') + '</p><div class="pad"></div></div>' +
+    '<div class="bar"><div class="in2"><button type="button" class="btn" id="prsw">' + pt('swapP') + '</button><button type="button" class="lnk sm" id="prhm" style="display:block;margin:4px auto 0">' + pt('home') + '</button></div></div>';
   pill(); window.scrollTo(0, 0); $('prsw').onclick = () => { prRead(); window.scrollTo(0, 0); }; $('prhm').onclick = prHome; prFlush();
 }
 async function prFlush() {   // rounds waiting on this phone; each goes under the name of who booked it, once

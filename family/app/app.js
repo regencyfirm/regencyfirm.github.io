@@ -4,7 +4,7 @@
    account, so a lost phone carries no IDs. The phone's copy is wiped on sign-out and after 5 days without use.
    Server: Fmp.js in the Regency app (api_fmp* through the main app's doPost, plain-text POSTs). */
 'use strict';
-const VER = '2026-12-28a';
+const VER = '2026-12-29a';
 const Q = new URLSearchParams(location.search);
 const API = Q.get('api') || 'https://script.google.com/macros/s/AKfycbwoCvLVjMpwo2BGd6uI_JyBPwTSpCSXsK3ePJZ4EWqN51uE-QhdabSFTRNRWLPjGd0Jbw/exec';
 const IDLE = 5 * 864e5;                  // 5 days without use = the phone forgets everything
@@ -82,6 +82,17 @@ document.head.insertAdjacentHTML('beforeend', '<style>' + [
   /* readability (owner 28 Dec, as the main app's v377 layer + golden g38): text a touch darker, nothing under 12px, smart columns: thin dividers, a light band every other row, header on the grey band with a navy line, tight padding */
   'html,body{font-weight:500}',
   'table.t{font-variant-numeric:tabular-nums}table.t th{color:var(--ink);font-weight:700;font-size:12px;background:var(--band);border-bottom:2px solid var(--navy);padding:5px 6px}table.t td{padding:5px 6px}table.t th+th,table.t td+td{border-left:1px solid #e3e6ee}table.t tbody tr:nth-child(even){background:#fafbfd}',
+  /* new look (owner 27 Dec, g33; built 29 Dec): white sheets on the light grey page as in the main app, the date itself on every renewal, shelves as tiles, drawn icons, 44 px taps */
+  'html,body{background:var(--band)}::selection{background:#dcdaf3}button:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(--navy);outline-offset:2px}',
+  '.ic{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none;display:block}.lnk{min-height:44px;min-width:44px}.lnk .ic{margin:auto}',
+  '.top{min-height:60px}.top .t b{font-size:21px;line-height:1.15}.asof{margin:-10px 0 0}.asof .lnk{padding:0 4px}.sec{align-items:center;min-height:44px;margin:8px 0 2px}.sec h3{font-size:19px}',
+  '.sh{background:#fff;border-radius:16px;padding:2px 14px;margin:0 0 10px;box-shadow:0 1px 2px rgba(18,18,18,.05)}.sh>.dr:last-child,.sh>.row:last-child{border-bottom:0}.in{background:#fff}.row:active,.dr a:active,.shf:active{background:#f1f0fb}',
+  '.fnd{display:flex;align-items:center;gap:10px;width:100%;min-height:50px;background:#fff;border:1.5px solid var(--grey);border-radius:14px;padding:0 14px;color:var(--mut);font-size:16px;text-align:left}.fnd .ic{color:var(--navy)}',
+  '.dt{flex:none;width:48px;min-height:48px;border-radius:12px;background:var(--band);color:var(--ink);display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.1;font-size:12px;font-weight:700}.dt b{font-size:19px!important;font-weight:700!important;font-variant-numeric:tabular-nums}.dt.red{background:#fdecec;color:var(--deep)}.dt.amb{background:var(--ambg);color:var(--amb)}',
+  '.g2{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:0 0 12px}.shf{background:#fff;border-radius:16px;min-height:104px;padding:13px 14px;text-align:left;display:flex;flex-direction:column;justify-content:space-between;gap:10px;box-shadow:0 1px 2px rgba(18,18,18,.05)}.shf .tp{display:flex;justify-content:space-between;align-items:center;color:var(--navy)}.shf .n{font-size:15px;font-weight:700;font-variant-numeric:tabular-nums}.shf .nm{font-size:15px;font-weight:600;line-height:1.25;overflow-wrap:anywhere}',
+  '.star{display:grid;place-items:center}.star[aria-pressed=true] .ic{fill:currentColor}.k{height:48px;border-radius:12px}.path{border:0;margin:12px 0 4px;padding:0 2px;font-size:13px;color:var(--ink)}',
+  '.nav button svg{padding:3px 14px;width:50px;height:28px;border-radius:999px}.nav button[aria-current=page] svg{background:#ecebf8;stroke-width:2}.nav button{gap:1px;padding:5px 2px;min-height:50px}',
+  '@media (min-width:700px){.g2{grid-template-columns:repeat(3,1fr)}}@media (prefers-reduced-motion:no-preference){.modal .box{animation:up .22s cubic-bezier(.16,1,.3,1)}@keyframes up{from{transform:translateY(28px)}}}',
 ].join('') + '</style>');
 
 const IC = {
@@ -89,11 +100,18 @@ const IC = {
   papers: '<path d="M4 6h6l2 2h8v11H4z"/>',
   dates: '<path d="M4 6h16v14H4zM4 10h16M8 3v4M16 3v4"/><path d="M9 15l2 2 4-4"/>'
 };
+const GI = {   // drawn icons, one line weight
+  dots: '<circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/>', back: '<path d="M15 5l-7 7 7 7"/>', find: '<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/>', star: '<path d="M12 3.800l2.5 5.2 5.7.8-4.1 4 1 5.7-5.1-2.7-5.1 2.7 1-5.7-4.1-4 5.7-.8z"/>',
+  house: '<path d="M4 11l8-7 8 7v9H4z"/><path d="M10 20v-5h4v5"/>', car: '<path d="M4 16v-4l2-5h12l2 5v4zM4 12h16"/><circle cx="7.5" cy="17" r="1.8"/><circle cx="16.5" cy="17" r="1.8"/>', shield: '<path d="M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z"/><path d="M9 12l2 2 4-4"/>',
+  heart: '<path d="M12 20S4 15 4 9.500A4 4 0 0 1 12 8a4 4 0 0 1 8 1.500C20 15 12 20 12 20z"/>', cap: '<path d="M3 9l9-4 9 4-9 4z"/><path d="M7 11v5c3 2 7 2 10 0v-5"/>', bank: '<path d="M4 9l8-5 8 5zM5 20h14M7 9v8M12 9v8M17 9v8"/>', id: '<path d="M4 6h16v12H4z"/><circle cx="9" cy="11" r="2"/><path d="M6.5 16c.5-1.5 4.5-1.5 5 0M14 10h4M14 13h4"/>', land: '<path d="M4 19l5-11 4 7 2-3 5 7z"/>'
+};
+const ico = k => '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">' + (GI[k] || IC[k]) + '</svg>';
+const shelfIcon = n => /vehicle|car\b|bike/i.test(n) ? 'car' : /insur|polic|mediclaim/i.test(n) ? 'shield' : /health|medic|hospital/i.test(n) ? 'heart' : /educat|school|college|certificate/i.test(n) ? 'cap' : /bank|loan|credit|invest|tax|itr/i.test(n) ? 'bank' : /\bids?\b|passport|aadha|identity|\bpan\b/i.test(n) ? 'id' : /land|propert|plot/i.test(n) ? 'land' : /house|home|flat/i.test(n) ? 'house' : 'papers';
 const NAMES = { home: 'Home', papers: 'Papers', dates: 'Renewals' };
 const app = () => $('app');
 function topBar(title, sub, left) {
   return '<div class="top">' + (left || '<img class="logo" src="icons/icon-192.png" alt="">') + '<div class="t"><b>' + esc(title) + '</b>' + (sub ? '<small>' + esc(sub) + '</small>' : '') + '</div>' +
-    (S.net ? '' : '<span class="off">Offline</span>') + '<button type="button" class="lnk" id="tmore" aria-label="More">⋯</button></div>';
+    (S.net ? '' : '<span class="off">Offline</span>') + '<button type="button" class="lnk" id="tmore" aria-label="More">' + ico('dots') + '</button></div>';
 }
 function nav() {
   const n = attention().length;
@@ -120,6 +138,10 @@ function dueTag(d) {
   if (n <= soonDays()) return '<span class="tag amb">' + (n === 0 ? 'Due today' : 'Due in ' + n + ' day' + (n === 1 ? '' : 's')) + '</span>';
   return '<span class="tag grn">' + esc(dmy(d)) + '</span>';
 }
+function dateBox(d) {   // the day and month, red once it has passed, amber when it is near
+  const m = /^(\d{4})-(\d\d)-(\d\d)/.exec(String(d || '')); if (!m) return '<span class="dt">' + ico('dates') + '</span>'; const n = dayDiff(m[0], today());
+  return '<span class="dt' + (n < 0 ? ' red' : n <= soonDays() ? ' amb' : '') + '"><b>' + Number(m[3]) + '</b>' + MON[m[2] - 1] + '</span>';
+}
 function attention() {   // renewals and paper expiries overdue or due soon, soonest first
   const lim = iso(new Date(Date.now() + soonDays() * 864e5)), out = [];
   D().ren.forEach(r => { if (r.d && r.d <= lim) out.push({ d: r.d, ren: r }); });
@@ -134,9 +156,9 @@ function docRow(d, opt) {
   opt = opt || {}; const e = (D().exp || {})[d[0]], sh = shelfOf(d[3]), pinned = D().pins.indexOf(d[0]) >= 0;
   const sub = [opt.noShelf ? '' : shelfName(sh && sh[1]), opt.noPath ? '' : d[4], d[2] === 'Scan' ? 'scan' : '', d[5] ? dmy(d[5]) : ''].filter(Boolean).join(' · ');
   return '<div class="dr"><a href="' + link(d) + '" target="_blank" rel="noopener noreferrer" data-open="' + esc(d[0]) + '">' +
-    '<span class="k ' + kindCls(d[2]) + '">' + esc(String(d[2] || 'FILE').slice(0, 5)) + '</span><span class="m"><b>' + esc(base(d[1])) + '</b><span class="xs mut">' + esc(sub) + '</span>' +
+    (opt.date ? dateBox(opt.date) : '<span class="k ' + kindCls(d[2]) + '">' + esc(String(d[2] || 'FILE').slice(0, 5)) + '</span>') + '<span class="m"><b>' + esc(opt.item ? opt.item + ' · ' : '') + esc(base(d[1])) + '</b><span class="xs mut">' + esc(sub) + '</span>' +
     (e && e.d ? '<span style="margin-top:3px">' + dueTag(e.d) + '</span>' : '') + '</span></a>' +
-    (S.sess.user.mgr ? '' : '<button type="button" class="star" data-pin="' + esc(d[0]) + '" aria-pressed="' + pinned + '" aria-label="' + (pinned ? 'Unpin' : 'Pin to Home') + '">' + (pinned ? '★' : '☆') + '</button>') + '</div>';
+    (S.sess.user.mgr ? '' : '<button type="button" class="star" data-pin="' + esc(d[0]) + '" aria-pressed="' + pinned + '" aria-label="' + (pinned ? 'Unpin' : 'Pin to Home') + '">' + ico('star') + '</button>') + '</div>';
 }
 
 /* ---------------------------------------------------------------- start: draw from the phone's copy first, then ask the server */
@@ -196,51 +218,51 @@ function loading() { return S.D ? '' : '<div class="skel b"></div><div class="sk
 function noOpenNote() { return D().noOpen ? '<p class="sm mut" style="margin:0 0 10px">You keep the dates here; opening papers is for the family only.</p>' : ''; }
 
 function home() {
-  const u = S.sess.user, A = attention().slice(0, 6), P = D().pins.map(docById).filter(Boolean), R = S.rec.map(docById).filter(Boolean).filter(d => D().pins.indexOf(d[0]) < 0).slice(0, 5);
+  const u = S.sess.user, N = attention(), A = N.slice(0, 6), P = D().pins.map(docById).filter(Boolean), R = S.rec.map(docById).filter(Boolean).filter(d => D().pins.indexOf(d[0]) < 0).slice(0, 5);
   let b = loading() + noOpenNote();
   if (S.D) {
-    if (A.length) b += '<div class="sec"><h3>Needs attention<small>' + attention().length + '</small></h3><button type="button" class="lnk sm" data-tab2="dates">All dates ›</button></div><div class="att">' + A.map(attRow).join('') + '</div>';
-    b += '<div class="sec"><h3>Pinned<small>' + P.length + '</small></h3></div>' + (P.length ? P.map(d => docRow(d)).join('') : '<p class="empty">' + (u.mgr ? 'Pins are for the family.' : 'Tap ☆ beside any paper to keep it here.') + '</p>');
-    if (R.length) b += '<div class="sec"><h3>Opened lately</h3></div>' + R.map(d => docRow(d)).join('');
-    b += '<div class="sec"><h3>Shelves<small>' + D().docs.length + ' papers</small></h3></div>' + shelfRows();
+    b += '<button type="button" class="fnd" id="hfind">' + ico('find') + 'Find a paper</button>';
+    if (N.length) b += '<div class="sec"><h3>Needs attention<small>' + N.length + '</small></h3><button type="button" class="lnk sm" data-tab2="dates">All dates</button></div><div class="sh">' + A.map(x => dateRow(x, 1)).join('') + '</div>';
+    b += '<div class="sec"><h3>Pinned<small>' + P.length + '</small></h3></div><div class="sh">' + (P.length ? P.map(d => docRow(d)).join('') : '<p class="empty">' + (u.mgr ? 'Pins are for the family.' : 'Tap the star beside any paper to keep it here.') + '</p>') + '</div>';
+    if (R.length) b += '<div class="sec"><h3>Opened lately</h3></div><div class="sh">' + R.map(d => docRow(d)).join('') + '</div>';
+    b += '<div class="sec"><h3>Shelves<small>' + D().docs.length + ' papers</small></h3></div>' + shelfTiles();
   }
   page('Family papers', 'Hello ' + (u.name || ''), b);
+  if ($('hfind')) $('hfind').onclick = () => { go('papers'); $('fq').focus(); };
 }
-function attRow(x) {
-  if (x.doc) return docRow(x.doc, { noPath: true }).replace('<span class="m"><b>', '<span class="m"><b>' + esc(x.e.item ? x.e.item + ' · ' : ''));
-  const r = x.ren; return '<button type="button" class="row" data-tab2="dates"><span class="k">DATE</span><div class="m"><b>' + esc(r.item) + '</b><span class="xs mut">' + esc([r.type, r.who, r.rep ? 'repeats ' + r.rep : ''].filter(Boolean).join(' · ')) + '</span><span style="margin-top:3px">' + dueTag(r.d) + '</span></div></button>';
+function dateRow(x, tap) {   // one renewal or one paper with an expiry date: the date first, then what it is
+  if (x.doc) return docRow(x.doc, { noPath: true, date: x.d, item: x.e.item });
+  const r = x.ren, el = tap ? 'button' : 'div'; return '<' + el + (tap ? ' type="button" data-tab2="dates"' : '') + ' class="row">' + dateBox(r.d) + '<div class="m"><b>' + esc(r.item) + '</b><span class="xs mut">' + esc([r.type, r.who, r.rep ? 'repeats ' + r.rep : ''].filter(Boolean).join(' · ')) + '</span><span style="margin-top:3px">' + dueTag(r.d) + '</span></div></' + el + '>';
 }
-function shelfRows() {
+function shelfTiles() {
   const L = D().shelves.filter(s => s[2] > 0);
-  return L.length ? L.map(s => '<button type="button" class="row" data-shelf="' + s[0] + '"><div class="m"><b>' + esc(shelfName(s[1])) + '</b></div><div class="r"><b>' + s[2] + '</b><span class="xs mut">papers</span></div></button>').join('') : '<p class="empty">No papers yet.</p>';
+  return L.length ? '<div class="g2">' + L.map(s => '<button type="button" class="shf" data-shelf="' + s[0] + '"><span class="tp">' + ico(shelfIcon(shelfName(s[1]))) + '<span class="n">' + s[2] + '<span class="xs mut"> paper' + (s[2] === 1 ? '' : 's') + '</span></span></span><span class="nm">' + esc(shelfName(s[1])) + '</span></button>').join('') + '</div>' : '<p class="empty">No papers yet.</p>';
 }
 function papers() {
   const q = S.q.trim().toLowerCase();
-  let b = loading() + noOpenNote() + '<input class="in" id="fq" type="search" placeholder="Find a paper: name, person, folder" autocomplete="off" value="' + esc(S.q) + '" style="margin-bottom:6px"><div id="fres">' + results(q) + '</div>';
+  let b = loading() + noOpenNote() + '<input class="in" id="fq" type="search" placeholder="Find a paper: name, person, folder" autocomplete="off" value="' + esc(S.q) + '" style="margin-bottom:10px"><div id="fres">' + results(q) + '</div>';
   page('Papers', S.D ? D().shelves.length + ' shelves · ' + D().docs.length + ' papers' : '', b);
   const i = $('fq'); i.oninput = () => { S.q = i.value; $('fres').innerHTML = results(i.value.trim().toLowerCase()); wire($('fres')); };
 }
 function results(q) {
-  if (!q) return shelfRows();
+  if (!q) return shelfTiles();
   const words = q.split(/\s+/), hits = D().docs.filter(d => { const t = (d[1] + ' ' + d[4] + ' ' + ((shelfOf(d[3]) || [])[1] || '')).toLowerCase(); return words.every(w => t.indexOf(w) >= 0); });
-  return '<p class="xs mut" style="margin:6px 0 0">' + hits.length + ' found</p>' + (hits.length ? hits.slice(0, 80).map(d => docRow(d)).join('') + (hits.length > 80 ? '<p class="empty">Type more to narrow it down.</p>' : '') : '<p class="empty">Nothing by that name.</p>');
+  return '<p class="xs mut" style="margin:6px 0 0">' + hits.length + ' found</p>' + (hits.length ? '<div class="sh">' + hits.slice(0, 80).map(d => docRow(d)).join('') + '</div>' + (hits.length > 80 ? '<p class="empty">Type more to narrow it down.</p>' : '') : '<p class="empty">Nothing by that name.</p>');
 }
 function shelf(i) {
   const s = shelfOf(i); if (!s) { S.shelf = null; return papers(); }
   const docs = D().docs.filter(d => d[3] === i).sort((a, b) => a[4].localeCompare(b[4]) || base(a[1]).localeCompare(base(b[1])));
   let b = noOpenNote(), path = null;
-  docs.forEach(d => { if (d[4] !== path) { path = d[4]; if (path) b += '<div class="path">' + esc(path) + '</div>'; } b += docRow(d, { noShelf: true, noPath: true }); });
-  page(shelfName(s[1]), docs.length + ' papers', b || '<p class="empty">This shelf is empty.</p>', '<button type="button" class="lnk" id="tback" aria-label="Back">‹</button>');
+  docs.forEach(d => { if (d[4] !== path) { if (path !== null) b += '</div>'; path = d[4]; b += (path ? '<div class="path">' + esc(path) + '</div>' : '') + '<div class="sh">'; } b += docRow(d, { noShelf: true, noPath: true }); }); if (path !== null) b += '</div>';
+  page(shelfName(s[1]), docs.length + ' papers', b || '<p class="empty">This shelf is empty.</p>', '<button type="button" class="lnk" id="tback" aria-label="Back">' + ico('back') + '</button>');
   $('tback').onclick = () => { S.shelf = null; draw(); };
 }
-function dates() {
-  const R = D().ren.slice().sort((a, b) => a.d < b.d ? -1 : 1), E = D().exp || {};
-  const P = Object.keys(E).map(id => ({ e: E[id], doc: docById(id) })).filter(x => x.doc && x.e.d).sort((a, b) => a.e.d < b.e.d ? -1 : 1);
-  let b = loading() + '<div class="sec"><h3>Household renewals<small>' + R.length + '</small></h3></div>' +
-    (R.length ? R.map(r => '<div class="row"><span class="k">DATE</span><div class="m"><b>' + esc(r.item) + '</b><span class="xs mut">' + esc([r.type, r.who, r.rep ? 'repeats ' + r.rep : ''].filter(Boolean).join(' · ')) + '</span></div><div class="r">' + dueTag(r.d) + '</div></div>').join('') : '<p class="empty">No renewal dates yet.</p>') +
-    '<div class="sec"><h3>Papers with an expiry date<small>' + P.length + '</small></h3></div>' +
-    (P.length ? P.map(x => docRow(x.doc, { noPath: true }).replace('<span class="m"><b>', '<span class="m"><b>' + esc(x.e.item ? x.e.item + ' · ' : ''))).join('') : '<p class="empty">No paper has an expiry date yet.</p>') +
-    '<p class="xs mut" style="margin-top:14px">Dates are changed in the Regency app (Expiry reminders), by the owner or Mahesh.</p>';
+function dates() {   // every date on one line of time: passed, next 30 days, later
+  const E = D().exp || {}, near = soonDays();
+  const L = D().ren.map(r => ({ d: r.d, ren: r })).concat(Object.keys(E).map(id => ({ d: E[id].d, e: E[id], doc: docById(id) })).filter(x => x.doc && x.d)).sort((a, b) => String(a.d || '9') < String(b.d || '9') ? -1 : 1);
+  const G = [['Overdue', x => x.d && dayDiff(x.d, today()) < 0], ['Next ' + near + ' days', x => { const n = x.d ? dayDiff(x.d, today()) : -1; return n >= 0 && n <= near; }], ['Later', x => x.d && dayDiff(x.d, today()) > near], ['No date yet', x => !x.d]];
+  const b = loading() + (S.D ? G.map(g => { const R = L.filter(g[1]); return R.length ? '<div class="sec"><h3>' + g[0] + '<small>' + R.length + '</small></h3></div><div class="sh">' + R.map(x => dateRow(x)).join('') + '</div>' : ''; }).join('') || '<p class="empty">No renewal dates yet.</p>' : '') +
+    '<p class="xs mut" style="margin-top:14px">Household renewals and papers with an expiry date. Dates are changed in the Regency app (Expiry reminders), by the owner or Mahesh.</p>';
   page('Renewals', 'Dates only: no numbers kept', b);
 }
 function wire(root) {

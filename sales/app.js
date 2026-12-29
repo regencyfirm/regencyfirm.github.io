@@ -2,7 +2,7 @@
    Everything it shows is kept in the phone's own store (IndexedDB) and drawn from there first; the server (Sap.js in the Regency app)
    is asked in the background. Orders, visits, payment notes and money collected at the shop go into an outbox and are sent when the signal is back. */
 'use strict';
-const VER = '2026-12-29b';
+const VER = '2026-12-29c';
 const Q = new URLSearchParams(location.search);
 const API = Q.get('api') || 'https://script.google.com/macros/s/AKfycbwoCvLVjMpwo2BGd6uI_JyBPwTSpCSXsK3ePJZ4EWqN51uE-QhdabSFTRNRWLPjGd0Jbw/exec';
 const TEST = Q.has('test');
@@ -91,17 +91,40 @@ document.head.insertAdjacentHTML('beforeend', '<style>' + [
   /* readability (owner 28 Dec, as the main app's v377 layer + golden g38): text a touch darker, nothing under 12px, smart columns: thin dividers, a light band every other row, header on the grey band with a navy line, tight padding */
   'html,body{font-weight:500}',
   'table.t{font-variant-numeric:tabular-nums}table.t th{color:var(--ink);font-weight:700;font-size:12px;background:var(--band);border-bottom:2px solid var(--navy);padding:5px 6px}table.t td{padding:5px 6px}table.t th+th,table.t td+td{border-left:1px solid #e3e6ee}table.t tbody tr:nth-child(even){background:#fafbfd}',
+  /* new look (owner 27 Dec, g33 + g13; built 29 Dec): white sheets on the light grey page as in the main app, one list at a time on Today, the rest folded with its figure; drawn icons, 44 px taps */
+  'html,body{background:var(--band)}::selection{background:#dcdaf3}button:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid var(--navy);outline-offset:2px}',
+  '.ic{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none;display:block}.lnk{min-height:44px;min-width:44px}.lnk .ic{margin:auto}.btn .ic{display:inline-block;vertical-align:-5px;margin-right:8px}',
+  '.top .t b{font-size:21px;line-height:1.15}.pill.mini{padding:0;width:28px;height:28px;display:grid;place-items:center}.asof{margin:-8px 0 2px}',
+  '.sh{background:#fff;border-radius:16px;padding:4px 14px;margin:0 0 12px;box-shadow:0 1px 2px rgba(18,18,18,.05)}.sh>.row:last-child,.sh>div>.row:last-child{border-bottom:0}.sh>.sec{margin-top:12px}.sh>.sm.mut{margin:12px 0}.row{min-height:56px}.sh>.more{border-top:1px solid var(--line)}',
+  '.in{background:#fff}.kp>div,.wrap .band{background:#fff}.chips{padding-bottom:10px}.sec h3,.fold h3{font-size:18px}',
+  '.tgt{padding:12px 14px}.tg+.tg{margin-top:10px}.tgl{display:flex;align-items:baseline;gap:6px;font-size:13px;color:var(--mut)}.tgl b{color:var(--ink);font-size:16px;font-variant-numeric:tabular-nums}.tgl .tgp{margin-left:auto;color:var(--navy)}.tgt .meter{height:8px;border-radius:4px;margin:5px 0 4px}.tgt .meter i{border-radius:4px}',
+  '.zones{display:grid;grid-auto-flow:column;grid-auto-columns:1fr}.big2{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:0 0 14px}.big2 .btn{padding:14px 8px;font-size:16px;border-radius:14px}',
+  '.seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;background:#e4e6ef;border-radius:14px;padding:3px;margin:0 0 10px}.sgb{min-height:52px;border-radius:11px;font-size:13px;font-weight:600;color:var(--mut);line-height:1.2;padding:4px 2px}.sgn{display:block;font-size:17px;font-weight:700;color:var(--ink);font-variant-numeric:tabular-nums}.sgb[aria-pressed=true]{background:#fff;color:var(--navy);box-shadow:0 1px 3px rgba(18,18,18,.12)}.sgb[aria-pressed=true] .sgn{color:var(--navy)}.sgb .sgn.att{color:var(--deep)}',
+  '.lh{font-size:12px;color:var(--mut);margin:10px 0 0}',
+  '.vpr{min-height:64px;padding:8px 0}.vpm{min-height:44px}.vpk{min-width:92px}',
+  '.fold{background:#fff;border-radius:16px;margin:0 0 8px;box-shadow:0 1px 2px rgba(18,18,18,.05)}.fold summary{display:flex;align-items:center;gap:8px;min-height:54px;padding:0 14px;cursor:pointer;list-style:none;border-radius:16px}.fold summary::-webkit-details-marker{display:none}.fold h3{flex:1;min-width:0}.fold .fv{font-size:14px;font-weight:700;font-variant-numeric:tabular-nums}.fold .ic{width:18px;height:18px;color:var(--mut)}.fold[open] summary .ic{transform:rotate(90deg)}.fb{padding:0 14px 6px;border-top:1px solid var(--line)}.fb .row:last-child{border-bottom:0}',
+  '.due{display:flex;align-items:baseline;justify-content:space-between;gap:10px;padding:10px 0 8px}.due b{font-size:28px;letter-spacing:-.02em;font-variant-numeric:tabular-nums}.due span{font-size:13px;color:var(--mut)}.due span.att{color:var(--deep)}.tri{display:grid;grid-template-columns:repeat(3,1fr);border-top:1px solid var(--line);padding:9px 0 8px}.tri>div+div{border-left:1px solid var(--line);padding-left:10px}.tri small{display:block;font-size:12px;color:var(--mut)}.tri b{font-size:16px;font-variant-numeric:tabular-nums}',
+  '.gr3{display:grid;grid-template-columns:repeat(auto-fit,minmax(96px,1fr));gap:8px;margin:0 0 12px}.ab{background:#fff;border-radius:14px;min-height:68px;padding:9px 4px;font-size:13px;font-weight:600;color:var(--navy);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;box-shadow:0 1px 2px rgba(18,18,18,.05)}.ab:active,.row:active,.vpm:active{background:#f1f0fb}',
+  '.nav button svg{padding:3px 14px;width:50px;height:28px;border-radius:999px}.nav button[aria-current=page] svg{background:#ecebf8;stroke-width:2}.nav button{gap:1px;padding:5px 2px;min-height:50px}',
+  '.row .ph{width:62px;height:78px}.row .r b{font-variant-numeric:tabular-nums}.obar .btn{min-height:48px}',
+  '@media (prefers-reduced-motion:no-preference){.modal .box{animation:up .22s cubic-bezier(.16,1,.3,1)}@keyframes up{from{transform:translateY(28px)}}}',
 ].join('') + '</style>');
 
 const IC = {
   today: '<path d="M4 6h16v14H4zM4 10h16M8 3v4M16 3v4"/>', parties: '<circle cx="9" cy="8" r="3.2"/><path d="M3 20c.6-3.4 3-5.2 6-5.2s5.4 1.8 6 5.2"/><path d="M16 5.5a3 3 0 0 1 0 5.6M18 14.8c1.7.7 2.7 2.4 3 5.2"/>',
   order: '<path d="M6 7h12l-1 13H7z"/><path d="M9 7a3 3 0 0 1 6 0"/>', stock: '<path d="M4 8l8-4 8 4v8l-8 4-8-4z"/><path d="M4 8l8 4 8-4M12 12v8"/>', rs: '<path d="M4 10l1.5-5h13L20 10M4 10v10h16V10M4 10h16M10 20v-5h4v5"/>'
 };
+const GI = {   // drawn icons, one line weight
+  dots: '<circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/>', back: '<path d="M15 5l-7 7 7 7"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>', go: '<path d="M9 5l7 7-7 7"/>', ok: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+  shop: '<path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>', cam: '<path d="M4 8h3.5L9 5.5h6L16.5 8H20v11H4z"/><circle cx="12" cy="13" r="3.3"/>',
+  money: '<path d="M7 5h10M7 9h10M8 5c6 0 6 8 0 8l7 6"/>', stmt: '<path d="M6 3h9l3 3v15H6zM9 10h6M9 14h6M9 18h3"/>', up: '<path d="M4 17l6-6 4 4 6-8M15 7h5v5"/>', ret: '<path d="M8 5L4 9l4 4M4 9h10a5 5 0 0 1 0 10H9"/>', note: '<path d="M4 5h16v11H10l-5 4v-4H4z"/>'
+};
+const ico = k => '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">' + (GI[k] || IC[k]) + '</svg>';
 const NAMES = { today: 'Today', parties: 'Parties', order: 'Order', stock: 'Stock', rs: 'RS stores' };
 const app = () => $('app');
 function tabs() { const u = S.sess.user, t = []; if (u.zone || u.owner) t.push('today', 'parties', 'order', 'stock'); if (u.rs) t.push('rs'); return t; }
 function topBar(title, sub, left, right) {
-  return '<div class="top">' + (left || '<img class="logo" src="icons/icon-192.png" alt="">') + '<div class="t"><b>' + esc(title) + '</b>' + (sub ? '<small>' + esc(sub) + '</small>' : '') + '</div><span id="pill"></span>' + (right || '<button type="button" class="lnk" id="tmore" aria-label="More">⋯</button>') + '</div>';
+  return '<div class="top">' + (left || '<img class="logo" src="icons/icon-192.png" alt="">') + '<div class="t"><b>' + esc(title) + '</b>' + (sub ? '<small>' + esc(sub) + '</small>' : '') + '</div><span id="pill"></span>' + (right || '<button type="button" class="lnk" id="tmore" aria-label="More">' + ico('dots') + '</button>') + '</div>';
 }
 function nav() {
   const T = tabs(); if (T.length < 2) return '';
@@ -115,6 +138,7 @@ function wireShell() {
 function pill() {
   const el = $('pill'); if (!el) return; const n = S.ob.length;
   el.className = 'pill ' + (n ? 'wait' : 'ok');
+  if (!n && S.net && document.querySelector('.top .lnk[id]:not(#tmore)')) { el.className = 'pill ok mini'; el.title = 'All sent'; el.setAttribute('aria-label', 'All sent'); el.innerHTML = ico('ok'); return; }   // a party or an order: the name gets the room
   el.textContent = n ? n + ' waiting to send' + (S.net ? '' : ' · offline') : (S.net ? 'All sent ✓' : 'Offline');
 }
 let toastT;
@@ -152,7 +176,7 @@ function bump() { S.D && keep('D' + S.zone, S.D); }
 /* An executive with two zones (owner 29 Dec: Prakash, 2 and 3) switches between them; the phone remembers the last one. */
 const myZones = () => (S.sess && S.sess.user.zones) || [];   // [[zone, name]], only when there are two or more
 const curZone = () => S.zone || (S.D && S.D.sales && S.D.sales.zone) || (S.sess && S.sess.user.zone) || 0;
-const zoneBar = () => myZones().length > 1 ? '<div class="chips" role="group" aria-label="Zone">' + myZones().map(z => '<button type="button" class="chip zsw" data-zz="' + z[0] + '" aria-pressed="' + (curZone() === z[0]) + '">Zone ' + z[0] + '</button>').join('') + '</div>' : '';
+const zoneBar = () => myZones().length > 1 ? '<div class="chips zones" role="group" aria-label="Zone">' + myZones().map(z => '<button type="button" class="chip zsw" data-zz="' + z[0] + '" aria-pressed="' + (curZone() === z[0]) + '">Zone ' + z[0] + '</button>').join('') + '</div>' : '';
 const zoneWord = () => S.sess.user.owner || myZones().length > 1 ? 'zone ' + curZone() : '';
 function wireZones() { document.querySelectorAll('[data-zz]').forEach(b => b.onclick = () => { const z = Number(b.dataset.zz); if (z !== curZone()) setZone(z); }); }
 async function setZone(z) { S.zone = z; keep('zone', z); S.D = await DB.get('kv', 'D' + z).catch(() => null) || null; if (S.zone !== z) return; go(S.tab); refresh(true); }
@@ -243,8 +267,9 @@ function moreMenu() {
 }
 
 /* ---------------------------------------------------------------- Today */
+const shortN = p => { const n = String(p[1]), t = String(p[2] || ''), k = n.lastIndexOf(' - '); return k > 0 && t && n.slice(k + 3).trim().toUpperCase() === t.trim().toUpperCase() ? n.slice(0, k) : n; };   // the town stands under the name
 function prow(p, right, sub) {
-  return '<button type="button" class="row" data-p="' + esc(p[0]) + '"><div class="m"><b>' + esc(p[1]) + '</b><span class="xs mut">' + (sub || esc(p[2] || '')) + '</span></div><div class="r">' + right + '</div></button>';
+  return '<button type="button" class="row" data-p="' + esc(p[0]) + '"><div class="m"><b>' + esc(shortN(p)) + '</b><span class="xs mut">' + (sub || esc(p[2] || '')) + '</span></div><div class="r">' + right + '</div></button>';
 }
 const dueR = p => '<b>' + (p[3] ? rs(p[3]) : '–') + '</b>' + (p[4] ? '<span class="xs ' + (p[4] > 90 ? 'att' : 'mut') + '">' + p[4] + ' days</span>' : '');
 function today() {
@@ -253,28 +278,50 @@ function today() {
   const t = D.today || todayIso(), L = P(), m = s.month || {};
   const pr = L.filter(p => p[6] && p[6][0] === t), brk = s.brk || [], o90 = L.filter(p => p[4] > 90).sort((a, b) => b[3] - a[3]);
   const sug = L.filter(p => p[3] > 0 && (!p[8] || daysAgo(p[8][0]) > 30)).sort((a, b) => b[3] - a[3]).slice(0, 8);
-  const pc = m.t ? Math.round(100 * m.o / m.t) : 0, cp = m.ct ? Math.round(100 * m.c / m.ct) : 0, myV = waiting('visit').length;
-  const body = zoneBar() + planBox(s, t) + '<div class="kp"><div><small>Ordered this month</small><b>' + fmt(m.o) + ' pcs</b>' + (m.t ? '<div class="meter"><i style="width:' + Math.min(100, pc) + '%"></i></div><small>' + pc + '% of ' + fmt(m.t) + ' target</small>' : '') + '</div>' +
-    '<div><small>Billed this month</small><b>' + fmt(m.b) + ' pcs</b></div>' +
-    '<div class="kpw"><small>Collected this month</small><b>' + rs(m.c) + '</b>' + (m.ct ? '<div class="meter"><i style="width:' + Math.min(100, cp) + '%"></i></div><small>' + cp + '% of ' + rs(m.ct) + ' collection target' + (m.cs ? ' (suggested)' : '') + '</small>' : '') +
-    (m.cf ? '<small>+ ' + rs(m.cf) + ' collected, not yet in Pratham</small>' : '') + '</div></div>' +   // owner 27 Dec (Ctg.js): collection target
-    '<div class="sec"><h3>Promises due today<small>' + pr.length + '</small></h3></div>' + (pr.length ? pr.map(p => prow(p, '<b>' + rs(p[6][1]) + '</b><span class="xs mut">promised</span>')).join('') : '<p class="sm mut">None today.</p>') +
-    dueWk(s) +
-    (brk.length ? '<div class="sec"><h3>Promises broken this week<small>' + brk.length + '</small></h3></div>' + brk.map(b => { const p = pty(b[0]) || [b[0], b[1], '', 0, 0]; return prow(p, '<b class="att">' + rs(b[3]) + '</b><span class="xs mut">' + dm(b[2]) + '</span>'); }).join('') : '') +
-    (s.plan && s.plan.list && s.plan.list.length && t === todayIso() ? '' : '<div class="sec"><h3>Visits to make<small>dues, no visit in 30 days</small></h3></div>' + (sug.length ? sug.map(p => prow(p, dueR(p), esc(p[2] || '') + (p[8] ? ' · last visit ' + dm(p[8][0]) : ' · no visit yet'))).join('') : '<p class="sm mut">All parties with dues were visited this month.</p>')) +   // today's plan takes this list's place (Vp.js)
-    (myV ? '<p class="xs mut">' + myV + ' visit note(s) on this phone waiting to send.</p>' : '') +
-    '<div class="sec"><h3>Bills over 90 days<small>' + o90.length + ' parties</small></h3></div>' + (o90.length ? o90.slice(0, 15).map(p => prow(p, dueR(p))).join('') + (o90.length > 15 ? '<button type="button" class="more" id="t90">All ' + o90.length + ' in Parties ›</button>' : '') : '<p class="sm mut">None.</p>') +
-    fcToday(L) + rtToday(t) + '<div class="sec"><h3>My orders</h3></div>' + ordersList();
+  const tg = (l, v, of, pct, more) => '<div class="tg"><div class="tgl">' + l + ' <b>' + v + '</b>' + of + (pct == null ? '' : '<b class="tgp">' + pct + '%</b>') + '</div>' + (pct == null ? '' : '<div class="meter" role="img" aria-label="' + pct + '% of the target"><i style="width:' + Math.min(100, pct) + '%"></i></div>') + (more ? '<div class="xs mut">' + more + '</div>' : '') + '</div>';
+  const pct = (x, y) => y ? Math.round(100 * (x || 0) / y) : null, myV = waiting('visit').length, plan = t === todayIso() && s.plan && s.plan.list && s.plan.list.length ? s.plan.list : null, W = s.dueWk && s.dueWk.rows ? s.dueWk.rows.filter(x => pty(x[0])) : null;
+  const vDone = plan ? plan.filter(x => x[4]).length : 0;
+  if (!S.tt) S.tt = !plan || vDone < plan.length ? 'v' : pr.length || brk.length ? 'p' : 'd';
+  const seg = (k, l, n, att) => '<button type="button" class="sgb" data-tt="' + k + '" aria-pressed="' + (S.tt === k) + '"><span class="sgn' + (att ? ' att' : '') + '">' + n + '</span>' + l + '</button>';
+  const list = S.tt === 'd' ? dueWk(s) : S.tt === 'p' ?
+      '<div class="sh"><p class="lh">Promised for today</p>' + (pr.length ? pr.map(p => prow(p, '<b>' + rs(p[6][1]) + '</b><span class="xs mut">promised</span>')).join('') : '<p class="sm mut">None today.</p>') +
+      (brk.length ? '<p class="lh att">Broken this week · ' + brk.length + '</p>' + brk.map(b => { const p = pty(b[0]) || [b[0], b[1], '', 0, 0]; return prow(p, '<b class="att">' + rs(b[3]) + '</b><span class="xs mut">' + dm(b[2]) + '</span>'); }).join('') : '') + '</div>' :
+      planBox(s, t) + (plan ? '' : '<div class="sh"><p class="lh">Parties with dues, no visit in 30 days</p>' + (sug.length ? sug.map(p => prow(p, dueR(p), esc(p[2] || '') + (p[8] ? ' · last visit ' + dm(p[8][0]) : ' · no visit yet'))).join('') : '<p class="sm mut">All parties with dues were visited this month.</p>') + '</div>') +   // today's plan takes this list's place (Vp.js)
+      (myV ? '<p class="xs mut">' + myV + ' visit note(s) on this phone waiting to send.</p>' : '');
+  const ordN = waiting('order').length + ((s.orders || []).length > 10 ? 10 : (s.orders || []).length);
+  const body = zoneBar() +
+    '<div class="sh tgt">' + tg('Sale', fmt(m.b), m.t ? 'of ' + fmt(m.t) + ' pcs' : 'pcs this month', pct(m.b, m.t), 'Ordered this month ' + fmt(m.o) + ' pcs' + (m.t ? ' · ' + pct(m.o, m.t) + '%' : '')) +
+      tg('Collected', rs(m.c), m.ct ? 'of ' + rs(m.ct) : 'this month', pct(m.c, m.ct), [m.ct && m.cs ? 'Target suggested by the app' : '', m.cf ? '+ ' + rs(m.cf) + ' not yet in Pratham' : ''].filter(Boolean).join(' · ')) + '</div>' +   // owner 27 Dec: slim target strip first (month target v sale); collection target (Ctg.js)
+    '<div class="big2"><button type="button" class="btn" id="tno">' + ico('order') + 'New order</button><button type="button" class="btn ghost" id="tnv">' + ico('shop') + 'Visit</button></div>' +
+    '<div class="seg" role="group" aria-label="Today">' + seg('v', plan ? 'Visits today' : 'Visits to make', plan ? vDone + ' / ' + plan.length : sug.length) + seg('d', 'Due this week', W ? W.length : '–') + seg('p', brk.length ? 'Promised · ' + brk.length + ' broken' : 'Promised today', pr.length, brk.length) + '</div>' + list +
+    fold('o90', 'Bills over 90 days', o90.length + (o90.length === 1 ? ' party' : ' parties'), o90.length ? o90.slice(0, 15).map(p => prow(p, dueR(p))).join('') + (o90.length > 15 ? '<button type="button" class="more" id="t90">All ' + o90.length + ' in Parties ›</button>' : '') : '', o90.length) +
+    fcToday(L) + rtToday(t) + fold('ord', 'My orders', ordN || 'none', ordersList(), 0);
   page('Today', (s.name || u.name) + (zoneWord() ? ' · ' + zoneWord() : ''), body);
-  wireZones(); wireRows(); wirePlan(); wireDue(); if ($('t90')) $('t90').onclick = () => { S.pf = 'o90'; go('parties'); };
+  wireZones(); wireRows(); wirePlan(); wireDue(); wireFold(); if ($('t90')) $('t90').onclick = () => { S.pf = 'o90'; go('parties'); };
+  document.querySelectorAll('[data-tt]').forEach(b => b.onclick = () => { S.tt = b.dataset.tt; const y = window.scrollY; today(); window.scrollTo(0, y); });
+  $('tno').onclick = () => go('order'); $('tnv').onclick = visitPick;
+}
+/* A folded list on Today: its name and figure stay in sight, a tap opens it; it stays open while the app is open */
+function fold(k, title, v, body, att) {
+  if (!body) return ''; S.fo = S.fo || {};
+  return '<details class="fold" data-fo="' + k + '"' + (S.fo[k] ? ' open' : '') + '><summary><h3>' + esc(title) + '</h3><span class="fv' + (att ? ' att' : ' mut') + '">' + esc(v) + '</span>' + ico('go') + '</summary><div class="fb">' + body + '</div></details>';
+}
+function wireFold() { document.querySelectorAll('[data-fo]').forEach(d => d.ontoggle = () => { S.fo[d.dataset.fo] = d.open; }); }
+function visitPick() {   // Visit on Today: pick the shop, then the same visit box as on the party; today's planned shops come first
+  const on = ((S.D.sales.plan || {}).list || []).filter(x => !x[4]).map(x => x[0]), L = P().slice().sort((a, b) => (on.indexOf(b[0]) >= 0) - (on.indexOf(a[0]) >= 0) || String(a[1]).localeCompare(String(b[1])));
+  modal('<h2>Visit: which shop?</h2><input class="in" id="vq" placeholder="Find a party or town" autocomplete="off" style="margin:10px 0 4px"><div id="vl"></div><div class="acts"><button type="button" class="btn ghost" data-n>Close</button></div>', (m, close) => {
+    const show = () => { const q = m.querySelector('#vq').value.trim().toUpperCase(), R = L.filter(p => !q || (p[0] + ' ' + p[1] + ' ' + p[2]).toUpperCase().includes(q)).slice(0, 40);
+      m.querySelector('#vl').innerHTML = R.map(p => '<button type="button" class="row" data-v="' + esc(p[0]) + '"><div class="m"><b>' + esc(shortN(p)) + '</b><span class="xs mut">' + esc(p[2] || '') + (on.indexOf(p[0]) >= 0 ? ' · in today\'s plan' : '') + '</span></div>' + ico('go') + '</button>').join('') || '<p class="sm mut">No party matches.</p>';
+      m.querySelectorAll('[data-v]').forEach(b => b.onclick = () => { close(); visitBox(pty(b.dataset.v)); }); };
+    m.querySelector('#vq').oninput = show; m.querySelector('[data-n]').onclick = close; show(); });
 }
 /* Due this week (owner 29 Dec): bills falling due Monday-Sunday (bill date + the party's credit days), oldest first; Send statement on each */
 function dueWk(s) {
-  const W = s.dueWk; if (!W || !W.rows) return '';
+  const W = s.dueWk; if (!W || !W.rows) return '<div class="sh"><p class="sm mut">Comes when the phone is online.</p></div>';
   const L = W.rows.filter(x => pty(x[0]));
-  return '<div class="sec"><h3>Due this week<small>' + L.length + ' parties · ' + rs(sum(L.map(x => x[1]))) + '</small></h3></div>' + (L.length ? L.map(x => { const p = pty(x[0]);
-    return '<div class="dwk">' + prow(p, '<b>' + rs(x[1]) + '</b><span class="xs ' + (x[3] > 90 ? 'att' : 'mut') + '">' + x[3] + ' days</span>', esc(p[2] || '') + ' · ' + x[2] + ' bill' + (x[2] > 1 ? 's' : '') + ' due ' + dm(x[4])) +
-      '<button type="button" class="dwks" data-st="' + esc(x[0]) + '">Send statement</button></div>'; }).join('') : '<p class="sm mut">No bills fall due this week (' + dm(W.from) + ' to ' + dm(W.to) + ').</p>');
+  return '<div class="sh">' + (L.length ? '<p class="lh">' + L.length + (L.length === 1 ? ' party · ' : ' parties · ') + rs(sum(L.map(x => x[1]))) + ' · bills falling due ' + dm(W.from) + ' to ' + dm(W.to) + '</p>' + L.map(x => { const p = pty(x[0]);
+    return '<div class="vpr"><button type="button" class="vpm" data-p="' + esc(x[0]) + '"><span class="vpn">' + esc(shortN(p)) + '</span><span class="xs mut"><b>' + rs(x[1]) + '</b> · ' + x[2] + ' bill' + (x[2] > 1 ? 's' : '') + ' due ' + dm(x[4]) + ' · <span class="' + (x[3] > 90 ? 'att' : '') + '">' + x[3] + ' days</span>' + (p[2] ? ' · ' + esc(p[2]) : '') + '</span></button>' +
+      '<button type="button" class="vpk dwks" data-st="' + esc(x[0]) + '">Statement</button></div>'; }).join('') : '<p class="sm mut">No bills fall due this week (' + dm(W.from) + ' to ' + dm(W.to) + ').</p>') + '</div>';
 }
 function wireDue() { document.querySelectorAll('.dwks').forEach(b => b.onclick = () => sendStmt(b.dataset.st)); }
 function sendStmt(code) {
@@ -345,12 +392,11 @@ function planKeep(a, b) {   // a tick made on this phone stays ticked when fresh
 function planBox(s, t) {
   const P = s.plan, oth = t === todayIso() && myZones().length > 1 && P && P.oth || [], more = oth.map(o => '<button type="button" class="more" data-zz="' + o[0] + '">' + o[1] + ' more visit' + (o[1] > 1 ? 's' : '') + ' today in zone ' + o[0] + ' ›</button>').join('');
   if (!P || !P.list || !P.list.length) return more;
-  if (t !== todayIso()) return '<div class="vpc"><p class="sm mut" style="margin:8px 0">Today\'s visit plan comes when the phone is online.</p></div>';
+  if (t !== todayIso()) return '<div class="sh"><p class="sm mut">Today\'s visit plan comes when the phone is online.</p></div>';
   const L = P.list, done = L.filter(x => x[4]).length, dist = m => m == null ? '' : ' · ' + (m >= 1000 ? (m / 1000).toFixed(1) + ' km' : m + ' m') + ' from the shop';
-  return '<div class="sec" style="margin-top:4px"><h3>Today\'s visits<small>' + done + ' of ' + L.length + ' done' + (P.by ? ' · plan by ' + esc(P.by) : ' · suggested') + '</small></h3></div>' +
-    '<div class="vpc">' + L.map(x => '<div class="vpr"><button type="button" class="vpm" data-p="' + esc(x[0]) + '"><span class="vpn">' + esc(String(x[1]).split(' - ')[0]) + (x[3] ? ' <span class="tag red">On hold</span>' : '') + '</span><span class="xs mut">' + esc(x[2] || '') + dist(x[6]) + '</span></button>' +
+  return '<div class="sh"><p class="lh">' + done + ' of ' + L.length + ' done' + (P.by ? ' · plan by ' + esc(P.by) : ' · suggested by the app') + '</p>' + L.map(x => '<div class="vpr"><button type="button" class="vpm" data-p="' + esc(x[0]) + '"><span class="vpn">' + esc(String(x[1]).split(' - ')[0]) + (x[3] ? ' <span class="tag red">On hold</span>' : '') + '</span><span class="xs mut">' + esc(x[2] || '') + dist(x[6]) + '</span></button>' +
       '<button type="button" class="vpk' + (x[4] ? ' on' : '') + '" data-vk="' + esc(x[0]) + '"' + (x[4] ? ' disabled' : '') + '>' + (x[4] ? '✓ Visited' : 'Visited') + '</button></div>').join('') +
-    (planOn() ? '' : '<button type="button" class="lnk xs" id="vgeo" style="padding:8px 0">The place is not saved on this phone: turn it on</button>') + '</div>' + more;
+    (planOn() ? '' : '<button type="button" class="lnk xs" id="vgeo" style="min-height:44px">The place is not saved on this phone: turn it on</button>') + more + '</div>';
 }
 function geoNow() {
   return new Promise(ok => { if (!navigator.geolocation || !planOn()) return ok(null);
@@ -370,7 +416,7 @@ function wirePlan() {
 function fcToday(L) {   // money he collected that Pratham does not show yet (Mahesh ticks it off against the receipt)
   const R = L.map(p => [p, fcOf(p)]).filter(x => x[1].length); if (!R.length) return '';
   const tot = sum([].concat(...R.map(x => x[1].map(y => y[2]))));
-  return '<div class="sec"><h3>Collected, not yet in Pratham<small>' + rs(tot) + '</small></h3></div>' + R.map(x => prow(x[0], '<b>' + rs(sum(x[1].map(y => y[2]))) + '</b><span class="xs ' + (x[1].some(y => daysAgo(y[0]) > 2) ? 'att' : 'mut') + '">' + x[1].map(y => y[1]).join(', ') + '</span>', x[1].map(y => dm(y[0]) + (y[3] ? ' · on this phone' : '')).join(' · '))).join('');
+  return fold('fc', 'Collected, not yet in Pratham', rs(tot), R.map(x => prow(x[0], '<b>' + rs(sum(x[1].map(y => y[2]))) + '</b><span class="xs ' + (x[1].some(y => daysAgo(y[0]) > 2) ? 'att' : 'mut') + '">' + x[1].map(y => y[1]).join(', ') + '</span>', x[1].map(y => dm(y[0]) + (y[3] ? ' · on this phone' : '')).join(' · '))).join(''), R.some(x => x[1].some(y => daysAgo(y[0]) > 2)));
 }
 function ordersList() {
   const w = waiting('order').map(x => '<div class="row"><div class="m"><b>' + esc(x.o.party) + '</b><span class="xs mut">' + esc(x.at) + '</span></div><div class="r"><b>' + fmt(ordPcs(x.o)) + ' pcs</b><span class="tag ' + (x.err ? 'red' : 'amb') + '">' + (x.err ? 'Refused' : 'Waiting') + '</span></div></div>');
@@ -390,7 +436,7 @@ function parties() {
   page('My parties', (zoneWord() ? 'Zone ' + S.D.sales.zone + ' · ' : '') + L.length + ' parties · ' + rs(sum(L.map(p => p[3]))) + ' due',
     zoneBar() + '<input class="in" id="pq" placeholder="Find a party, code or town" autocomplete="off" value="' + esc(S.pq || '') + '" style="margin-bottom:8px">' +
     '<div class="chips">' + Object.keys(PF).map(k => '<button type="button" class="chip" data-f="' + k + '" aria-pressed="' + (S.pf === k) + '">' + PF[k][0] + '</button>').join('') + '</div>' +
-    '<p class="xs mut" style="margin:0 0 4px">' + R.length + ' shown · ' + rs(due) + ' due</p><div id="pl"></div>');
+    '<p class="xs mut" style="margin:0 0 4px">' + R.length + ' shown · ' + rs(due) + ' due</p><div class="sh" id="pl"></div>');
   const draw = n => { $('pl').innerHTML = R.slice(0, n).map(p => prow(p, dueR(p), esc(p[2] || '') + (p[10] ? ' · paid ' + dm(p[10][0]) : '') + (p[7] != null ? ' · <span class="' + (p[7] < 50 ? 'att' : '') + '">kept ' + p[7] + '%</span>' : ''))).join('') +
     (R.length > n ? '<button type="button" class="more" id="pmore">Show ' + Math.min(80, R.length - n) + ' more</button>' : '') + (R.length ? '' : '<p class="sm mut">No party matches.</p>');
     wireRows($('pl')); if ($('pmore')) $('pmore').onclick = () => draw(n + 80); };
@@ -401,26 +447,25 @@ function parties() {
 async function party(code, noFetch) {
   const p = pty(code); if (!p) return go(S.tab); const u = S.sess.user, from = S.tab; S.cur = { k: 'party', c: code };
   const draw = x => {
+    const nd = ((S.D.sales || {}).nudge || {})[p[0]], ab = (id, i, l) => '<button type="button" class="ab" id="' + id + '">' + ico(i) + l + '</button>';
     const kp = (t, v, s, att) => '<div><small>' + t + '</small><b class="' + (att ? 'att' : '') + '">' + v + '</b>' + (s ? '<small>' + s + '</small>' : '') + '</div>';
     const bills = x ? x.open.map(b => [b[0], b[1], b[3], b[4]]) : p[5];
-    page(p[1], esc(p[2] || '') + ' · ' + p[0],
-      '<div class="kp">' + kp('Due', rs(x ? x.total : p[3]), x && x.onAcc ? rs(x.onAcc) + ' on account' : (p[4] ? 'oldest bill ' + p[4] + ' days' : ''), p[4] > 90) +
+    page(shortN(p), (p[2] || '') + ' · ' + p[0],
+      '<div class="sh"><div class="due"><b class="' + (p[4] > 90 ? 'att' : '') + '">' + rs(x ? x.total : p[3]) + '</b><span class="' + (p[4] > 90 ? 'att' : '') + '">' + ((x ? x.total : p[3]) ? 'due' + (p[4] ? ' · oldest bill ' + p[4] + ' days' : '') : 'nothing due') + '</span></div>' + (x && x.onAcc ? '<p class="sm mut" style="margin:-4px 0 8px">' + rs(x.onAcc) + ' on account</p>' : '') + '<div class="tri">' +
       kp('Last paid', p[10] ? rs(p[10][1]) : x && x.last ? rs(x.last.amt) : '–', p[10] ? dm(p[10][0]) : x && x.last ? dm(x.last.date) : 'no receipt yet') +
-      kp('Promises kept', p[7] != null ? p[7] + '%' : '–', p[6] ? 'next: ' + rs(p[6][1]) + ' on ' + dm(p[6][0]) : '', p[7] != null && p[7] < 50) +
-      kp('Pays in', x && x.avgPd != null ? x.avgPd + ' days' : '–', 'on average' + (p[9] ? ' · ' + p[9] + '% in bill' : ''), x && x.avgPd > 90) + '</div>' +
+      kp('Promises kept', p[7] != null ? p[7] + '%' : '–', p[6] ? 'next ' + rs(p[6][1]) + ' on ' + dm(p[6][0]) : '', p[7] != null && p[7] < 50) +
+      kp('Pays in', x && x.avgPd != null ? x.avgPd + ' days' : '–', 'on average' + (p[9] ? ' · ' + p[9] + '% in bill' : ''), x && x.avgPd > 90) + '</div></div>' +
       (fcOf(p).length ? '<div class="band sm"><b>' + rs(sum(fcOf(p).map(y => y[2]))) + ' collected, not yet in Pratham</b> · ' + fcOf(p).map(y => esc(y[1]) + ' ' + rs(y[2]) + ' ' + dm(y[0]) + (y[3] ? ' (on this phone)' : '')).join(' · ') + '</div>' : '') +
-      '<div class="acts"><button type="button" class="btn" id="yo">Take order</button><button type="button" class="btn ghost" id="yv">Record visit</button></div>' +
-      '<button type="button" class="btn ghost" id="yc" style="margin-bottom:12px">Collect payment</button>' +
-      ((S.D.sales || {}).nudge && S.D.sales.nudge[p[0]] ? '<div class="band sm"><b>' + rs(S.D.sales.nudge[p[0]][0]) + ' more this year = ' + S.D.sales.nudge[p[0]][1] + '% turnover discount</b>' + (S.D.sales.nudge[p[0]][3] ? ' · group ' + esc(S.D.sales.nudge[p[0]][3]) : '') + '</div>' : '') +
-      '<div class="acts"><button type="button" class="btn ghost" id="ys">Send statement</button>' + ((S.D.sales || {}).nudge && S.D.sales.nudge[p[0]] ? '<button type="button" class="btn ghost" id="yt">Send nudge</button>' : '') + '</div>' +
-      (rtOn() ? '<button type="button" class="btn ghost" id="yr" style="margin-bottom:12px">Ask for a return</button>' + rtRows(rtMine().filter(q => q[2] === p[0]), 'Returns asked', p[0]) : '') +
-      (u.follow ? '<button type="button" class="btn ghost" id="yn" style="margin-bottom:12px">Payment note / promise</button>' : '') +
+      '<div class="big2"><button type="button" class="btn" id="yo">' + ico('order') + 'Take order</button><button type="button" class="btn ghost" id="yv">' + ico('shop') + 'Record visit</button></div>' +
+      (nd ? '<div class="band sm"><b>' + rs(nd[0]) + ' more this year = ' + nd[1] + '% turnover discount</b>' + (nd[3] ? ' · group ' + esc(nd[3]) : '') + '</div>' : '') +
+      '<div class="gr3">' + ab('yc', 'money', 'Collect payment') + ab('ys', 'stmt', 'Send statement') + (nd ? ab('yt', 'up', 'Send nudge') : '') + (rtOn() ? ab('yr', 'ret', 'Ask for a return') : '') + (u.follow ? ab('yn', 'note', 'Note / promise') : '') + '</div>' +
+      (rtOn() ? (h => h ? '<div class="sh">' + h + '</div>' : '')(rtRows(rtMine().filter(q => q[2] === p[0]), 'Returns asked', p[0])) : '') +
       (p[8] ? '<div class="band sm">Last visit ' + dm(p[8][0]) + (p[8][2] ? ' · ' + esc(p[8][2]) : '') + '</div>' : '') +
-      '<div class="sec"><h3>Unpaid bills<small>' + (x ? x.open.length : bills.length) + '</small></h3></div>' + (bills.length ? '<table class="t"><thead><tr><th>Bill</th><th>Date</th><th class="n">Balance</th><th class="n">Days</th></tr></thead><tbody>' +
-        bills.map(b => '<tr><td>' + esc(b[0]) + '</td><td>' + dm(b[1]) + '</td><td class="n">' + fmt(b[2]) + '</td><td class="n ' + (b[3] > 90 ? 'att' : '') + '">' + fmt(b[3]) + '</td></tr>').join('') + '</tbody></table>' : '<p class="sm mut">Nothing unpaid.</p>') +
-      (x && x.months && x.months.length ? '<div class="sec"><h3>Sale this year<small>v last year</small></h3></div><table class="t"><tbody>' + x.months.map(m => '<tr><td>' + esc(m[0]) + '</td><td class="n">' + rs(m[1]) + '</td><td class="n mut">' + rs(m[2]) + '</td></tr>').join('') + '</tbody></table>' : '') +
+      '<div class="sh"><div class="sec"><h3>Unpaid bills<small>' + (x ? x.open.length : bills.length) + '</small></h3></div>' + (bills.length ? '<table class="t"><thead><tr><th>Bill</th><th>Date</th><th class="n">Balance</th><th class="n">Days</th></tr></thead><tbody>' +
+        bills.map(b => '<tr><td>' + esc(b[0]) + '</td><td>' + dm(b[1]) + '</td><td class="n">' + fmt(b[2]) + '</td><td class="n ' + (b[3] > 90 ? 'att' : '') + '">' + fmt(b[3]) + '</td></tr>').join('') + '</tbody></table>' : '<p class="sm mut">Nothing unpaid.</p>') + '</div>' +
+      (x && x.months && x.months.length ? '<div class="sh"><div class="sec"><h3>Sale this year<small>v last year</small></h3></div><table class="t"><tbody>' + x.months.map(m => '<tr><td>' + esc(m[0]) + '</td><td class="n">' + rs(m[1]) + '</td><td class="n mut">' + rs(m[2]) + '</td></tr>').join('') + '</tbody></table></div>' : '') +
       (x ? '' : '<p class="xs mut" style="margin-top:10px">' + (S.net ? 'Bringing the full party sheet…' : 'Full party sheet when online.') + '</p>'),
-      '', '<button type="button" class="lnk" id="yb" aria-label="Back">‹</button>');
+      '', '<button type="button" class="lnk" id="yb" aria-label="Back">' + ico('back') + '</button>');
     $('yb').onclick = () => go(from); $('yo').onclick = () => startOrder(p[0]); $('yv').onclick = () => visitBox(p); $('yc').onclick = () => collectBox(p); if ($('yr')) $('yr').onclick = () => returnBox(p); if ($('yn')) $('yn').onclick = () => noteBox(p); $('ys').onclick = () => sendStmt(p[0]); if ($('yt')) $('yt').onclick = () => nudgeBox(p);
   };
   const kx = 'pty' + code, have = await DB.get('kv', kx).catch(() => null); draw(have); if (noFetch) return; window.scrollTo(0, 0);
@@ -442,7 +487,7 @@ async function queue(kind, x, label) {
 function visitBox(p) {
   let b64 = '';
   modal('<h2>Visit · ' + esc(p[1]) + '</h2><p class="mut sm">What happened at the shop. A photo is optional.</p><textarea class="in" id="vn" placeholder="e.g. Met the owner, will pay Friday, wants more Legend"></textarea>' +
-    '<label class="btn ghost" style="margin-top:10px">📷 Add a photo<input type="file" id="vf" accept="image/*" capture="environment" hidden></label><p class="xs mut" id="vfs"></p>' +
+    '<label class="btn ghost" style="margin-top:10px">' + ico('cam') + 'Add a photo<input type="file" id="vf" accept="image/*" capture="environment" hidden></label><p class="xs mut" id="vfs"></p>' +
     '<div class="acts"><button type="button" class="btn ghost" data-n>Cancel</button><button type="button" class="btn" data-y>Save visit</button></div>',
   (m, close) => {
     m.querySelector('#vf').onchange = async e => { const f = e.target.files[0]; if (!f) return; m.querySelector('#vfs').textContent = 'Reading the photo…';
@@ -471,7 +516,7 @@ function collectBox(p) {   // owner 27 Dec: cash / UPI with a photo of the recei
   modal('<h2>Collect payment · ' + esc(String(p[1]).split(' - ')[0]) + '</h2><div class="chips" style="margin-top:8px">' + ['Cash', 'UPI', 'Cheque'].map((k, i) => '<button type="button" class="chip" data-k="' + k + '" aria-pressed="' + !i + '">' + k + '</button>').join('') + '</div>' +
     '<label class="xs mut">Amount ₹<input class="in" id="ca" type="number" inputmode="decimal" min="1"></label>' +
     '<div id="cq" hidden><label class="xs mut">Cheque no.<input class="in" id="cn" inputmode="numeric"></label><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><label class="xs mut">Bank<input class="in" id="cb"></label><label class="xs mut">Cheque date<input class="in" id="cd" type="date" value="' + t + '"></label></div></div>' +
-    '<label class="btn ghost" style="margin-top:10px">📷 <span id="cpl">Photo of the receipt</span><input type="file" id="cf" accept="image/*" capture="environment" hidden></label><p class="xs mut" id="cps">The photo is needed.</p>' +
+    '<label class="btn ghost" style="margin-top:10px">' + ico('cam') + '<span id="cpl">Photo of the receipt</span><input type="file" id="cf" accept="image/*" capture="environment" hidden></label><p class="xs mut" id="cps">The photo is needed.</p>' +
     '<p class="xs mut">Shows on the party as collected until Pratham has the receipt.</p><div class="acts"><button type="button" class="btn ghost" data-n>Cancel</button><button type="button" class="btn" data-y>Save</button></div>',
   (m, close) => {
     m.querySelectorAll('[data-k]').forEach(b => b.onclick = () => { kind = b.dataset.k; m.querySelectorAll('[data-k]').forEach(x => x.setAttribute('aria-pressed', x === b)); m.querySelector('#cq').hidden = kind !== 'Cheque';
@@ -500,11 +545,11 @@ function rtRows(Q, title, code) {   // [id, asked at, code, party, pcs, status, 
   const R = Q.map(q => { const st = RT_ST[q[5]] || [q[5], 'core'], d = q[5] === 'Arrived' && q[8] !== q[4] ? ' · ' + fmt(q[8]) + ' came' : '';
     return '<div class="row"><div class="m"><b>' + esc(String(q[3]).split(' - ')[0]) + '</b><span class="xs mut">' + fmt(q[4]) + ' pcs · ' + esc(q[7]) + ' · ' + esc(q[0]) + ' · ' + dm(q[1]) + d + '</span>' + (q[5] === 'Rejected' && q[6] ? '<span class="xs att">' + esc(q[6]) + '</span>' : '') + '</div><div class="r"><span class="tag ' + st[1] + '">' + esc(st[0]) + '</span></div></div>'; });
   if (!w.length && !R.length) return '';
-  return '<div class="sec"><h3>' + esc(title) + '<small>' + (w.length + R.length) + '</small></h3></div>' + w.concat(R).join('');
+  return (title ? '<div class="sec"><h3>' + esc(title) + '<small>' + (w.length + R.length) + '</small></h3></div>' : '') + w.concat(R).join('');
 }
 function rtToday(t) {   // open ones, and those decided in the last 7 days
   if (!rtOn()) return ''; const lo = new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10);
-  return rtRows(rtMine().filter(q => /^(Asked|Niraj OK|Approved)$/.test(q[5]) || String(q[1]).slice(0, 10) >= lo).slice(0, 12), 'My return requests');
+  const h = rtRows(rtMine().filter(q => /^(Asked|Niraj OK|Approved)$/.test(q[5]) || String(q[1]).slice(0, 10) >= lo).slice(0, 12), ''); return fold('rt', 'My return requests', (h.match(/class="row"/g) || []).length, h, 0);
 }
 function returnBox(p) {
   const R = S.D.sales.rtn, L = [], B = { rows: null }; let why = '', b64 = '';
@@ -516,11 +561,11 @@ function returnBox(p) {
     '<div class="acts" style="margin:8px 0"><button type="button" class="btn ghost sm" id="ra">Add design</button><button type="button" class="btn ghost sm" id="rb">From this year\'s bills</button></div><div id="rbl"></div>' +
     (R.free ? '<label class="xs mut">Why it is coming back<input class="in" id="rw"></label>' : '<div class="sec"><h3>Why</h3></div><div class="chips" style="flex-wrap:wrap">' + (R.why || []).map(w => '<button type="button" class="chip" data-w="' + esc(w) + '" aria-pressed="false">' + esc(w) + '</button>').join('') + '</div>') +
     '<label class="xs mut">Note<input class="in" id="ro" placeholder="Needed for Other"></label>' +
-    '<label class="btn ghost" style="margin-top:10px">📷 Add a photo<input type="file" id="rf" accept="image/*" capture="environment" hidden></label><p class="xs mut" id="rfs">A photo is optional.</p>' +
+    '<label class="btn ghost" style="margin-top:10px">' + ico('cam') + 'Add a photo<input type="file" id="rf" accept="image/*" capture="environment" hidden></label><p class="xs mut" id="rfs">A photo is optional.</p>' +
     '<div class="acts"><button type="button" class="btn ghost" data-n>Cancel</button><button type="button" class="btn" data-y>Send for approval</button></div>',
   (m, close) => {
     const q = s => m.querySelector(s), key = g => g[0] + '|' + g[2] + '|' + g[3];
-    const draw = () => { q('#rl').innerHTML = L.map((x, i) => '<div class="rtl"><span class="m"><b>' + esc(x.d || (x.p + ' ' + x.f)) + '</b>' + (x.b ? ' <span class="xs mut">' + esc(x.b) + '</span>' : '') + '</span><input class="rtn" type="number" inputmode="numeric" min="1" data-i="' + i + '" value="' + x.n + '" aria-label="Pieces"><button type="button" class="lnk" data-x="' + i + '" aria-label="Remove">✕</button></div>').join('');
+    const draw = () => { q('#rl').innerHTML = L.map((x, i) => '<div class="rtl"><span class="m"><b>' + esc(x.d || (x.p + ' ' + x.f)) + '</b>' + (x.b ? ' <span class="xs mut">' + esc(x.b) + '</span>' : '') + '</span><input class="rtn" type="number" inputmode="numeric" min="1" data-i="' + i + '" value="' + x.n + '" aria-label="Pieces"><button type="button" class="lnk" data-x="' + i + '" aria-label="Remove">' + ico('x') + '</button></div>').join('');
       if (L.length) { q('#rp').value = pcsOf(); q('#rp').readOnly = true; } else q('#rp').readOnly = false;
       m.querySelectorAll('[data-g]').forEach(b => b.setAttribute('aria-pressed', L.some(x => x.k === b.dataset.g))); };
     m.addEventListener('input', e => { const i = e.target.dataset.i; if (i != null) { L[+i].n = Math.max(0, Math.round(+e.target.value || 0)); q('#rp').value = pcsOf(); } });
@@ -594,11 +639,11 @@ function stockBody(inOrder) {
   const cats = [...new Set(K().map(r => r[1]))].filter(Boolean).sort();
   return '<input class="in" id="sq" placeholder="Design no., product, fit, pattern" autocomplete="off" value="' + esc(S.sq || '') + '" style="margin-bottom:8px">' +
     '<div class="chips"><button type="button" class="chip" data-c="" aria-pressed="' + !S.sf + '">All</button><button type="button" class="chip" data-c="★" aria-pressed="' + (S.sf === '★') + '">Core</button>' +
-    cats.map(c => '<button type="button" class="chip" data-c="' + esc(c) + '" aria-pressed="' + (S.sf === c) + '">' + esc(c) + '</button>').join('') + '</div><div id="sl"></div>';
+    cats.map(c => '<button type="button" class="chip" data-c="' + esc(c) + '" aria-pressed="' + (S.sf === c) + '">' + esc(c) + '</button>').join('') + '</div><div class="sh" id="sl"></div>';
 }
 function wireStock(inOrder, redo) {
   const R = stockFilter();
-  const draw = n => { $('sl').innerHTML = '<p class="xs mut" style="margin:0 0 4px">' + R.length + (R.length === 1 ? ' design · ' : ' designs · ') + fmt(sum(R.map(r => sum(r[10])))) + ' pcs fresh stock' + (S.K && S.K.asOn ? ' · stock as on ' + dm(S.K.asOn) : '') + '</p>' +
+  const draw = n => { $('sl').innerHTML = '<p class="lh">' + R.length + (R.length === 1 ? ' design · ' : ' designs · ') + fmt(sum(R.map(r => sum(r[10])))) + ' pcs fresh stock' + (S.K && S.K.asOn ? ' · stock as on ' + dm(S.K.asOn) : '') + '</p>' +
     stockList(R, n, inOrder) + (R.length > n ? '<button type="button" class="more" id="smore">Show ' + Math.min(60, R.length - n) + ' more</button>' : '') + (R.length ? '' : '<p class="sm mut">' + (K().length ? 'No design matches.' : S.K && S.K.err ? esc(S.K.err) : 'Stock comes the first time the phone is online.') + '</p>');
     $('sl').querySelectorAll('[data-d]').forEach(b => b.onclick = () => designBox(b.dataset.d, inOrder));
     if ($('smore')) $('smore').onclick = () => draw(n + 60); photos($('sl')); };
@@ -616,7 +661,7 @@ function designBox(d, inOrder) {
   const idx = r[10].map((v, i) => v > 0 || q[i] > 0 ? i : -1).filter(i => i >= 0);
   const tiles = () => idx.map(i => '<button type="button" class="tile' + (q[i] ? ' has' : '') + (r[10][i] - q[i] <= 0 && !q[i] ? ' out' : '') + '" data-i="' + i + '" aria-label="' + esc(szName(r, i)) + ', ' + q[i] + '"><span class="s">' + esc(szName(r, i)) + '</span><span class="q">' + (q[i] || '') + '</span><span class="l">' + Math.max(0, r[10][i] - q[i]) + ' left</span></button>').join('');
   modal('<div style="display:flex;gap:12px;align-items:flex-start"><img class="ph" style="width:96px;height:128px" data-ph="' + esc(r[6]) + '" alt=""><div style="min-width:0;flex:1"><h2>' + esc(d) + '</h2><p class="sm mut" style="margin:2px 0">' + esc(r[2]) + ' · ' + esc(r[4]) + (r[3] ? ' · ' + esc(r[3]) : '') + '</p>' +
-    '<p class="sm" style="margin:2px 0"><b>' + rs(r[5]) + '</b> MRP' + (r[9] ? ' · ' + rs(r[9]) + ' dealer' : '') + '</p>' + (r[8] ? '<span class="tag core">Core</span>' : '') + '</div><button type="button" class="lnk" data-x aria-label="Close">✕</button></div>' +
+    '<p class="sm" style="margin:2px 0"><b>' + rs(r[5]) + '</b> MRP' + (r[9] ? ' · ' + rs(r[9]) + ' dealer' : '') + '</p>' + (r[8] ? '<span class="tag core">Core</span>' : '') + '</div><button type="button" class="lnk" data-x aria-label="Close">' + ico('x') + '</button></div>' +
     (F.length > 1 ? '<p class="xs mut" style="margin:10px 0 2px">Same family · ' + F.length + ' colours</p><div class="fam">' + F.map(x => '<button type="button" data-fd="' + esc(x[0]) + '" aria-current="' + (x[0] === d) + '"><img data-ph="' + esc(x[6]) + '" alt="">' + esc(x[0]) + '<br><span class="mut">' + fmt(sum(x[10])) + ' pcs</span></button>').join('') + '</div>' : '') +
     (canOrder ? '<p class="xs mut" style="margin:8px 0 0">For <b>' + esc(S.ord.party) + '</b> · tap a size = +1 · hold to type a number</p><div class="tiles" id="dt">' + tiles() + '</div>' +
       '<div class="acts"><button type="button" class="btn ghost" data-clr>Clear</button><button type="button" class="btn" data-ok>Done · <span id="dtot">' + sum(q) + '</span> pcs</button></div>' :
@@ -656,17 +701,17 @@ function startOrder(code) {
 function order() {
   if (!S.D || !S.D.sales) return page('Order', '', loading());
   if (!S.ord) {   // pick the party first
-    page('Take an order', 'Which party?', '<input class="in" id="oq" placeholder="Find a party" autocomplete="off" style="margin-bottom:8px"><div id="ol"></div>' +
-      (waiting('order').length ? '<div class="sec"><h3>Waiting to send</h3></div>' + ordersList() : ''));
+    page('Take an order', 'Which party?', '<input class="in" id="oq" placeholder="Find a party" autocomplete="off" style="margin-bottom:10px"><div class="sh" id="ol"></div>' +
+      (waiting('order').length ? '<div class="sh"><div class="sec"><h3>Waiting to send</h3></div>' + ordersList() + '</div>' : ''));
     const show = () => { const q = $('oq').value.trim().toUpperCase(); $('ol').innerHTML = P().filter(p => !q || String(p[1]).toUpperCase().includes(q) || String(p[0]).toUpperCase().includes(q)).slice(0, 60)
-      .map(p => '<button type="button" class="row" data-o="' + esc(p[0]) + '"><div class="m"><b>' + esc(p[1]) + '</b><span class="xs mut">' + esc(p[2] || '') + '</span></div><div class="r">' + dueR(p) + '</div></button>').join('');
+      .map(p => '<button type="button" class="row" data-o="' + esc(p[0]) + '"><div class="m"><b>' + esc(shortN(p)) + '</b><span class="xs mut">' + esc(p[2] || '') + '</span></div><div class="r">' + dueR(p) + '</div></button>').join('');
       $('ol').querySelectorAll('[data-o]').forEach(b => b.onclick = () => startOrder(b.dataset.o)); };
     $('oq').oninput = show; show(); return;
   }
   const o = S.ord, p = pty(o.pc), warn = p && p[4] > 90 ? '<div class="band sm att">' + rs(p[3]) + ' due · oldest bill ' + p[4] + ' days. The order is still taken.</div>' : '';
-  page(o.party, 'Order · tap a design', warn + stockBody(true),
+  page(p ? shortN(p) : o.party, 'Order · tap a design', warn + stockBody(true),
     '<div class="obar"><div class="in2"><div style="flex:1" class="sm"><b>' + o.lines.length + '</b> designs · <b>' + fmt(ordPcs(o)) + '</b> pcs<br><span class="mut">' + rs(ordMrp(o)) + ' at MRP</span></div><button type="button" class="btn" id="orv"' + (o.lines.length ? '' : ' disabled') + '>Review ›</button></div></div><div style="height:70px"></div>',
-    '<button type="button" class="lnk" id="ox" aria-label="Close order">✕</button>');
+    '<button type="button" class="lnk" id="ox" aria-label="Close order">' + ico('x') + '</button>');
   wireStock(true, order); $('orv').onclick = review;
   $('ox').onclick = async () => { if (o.lines.length && !(await ask('Drop this order?', o.lines.length + ' design(s) for ' + o.party + ' will be dropped.', 'Drop', 'Keep'))) return; S.ord = null; keepOrd(); order(); };
 }
@@ -674,11 +719,11 @@ function review() {
   const o = S.ord, hasDp = o.lines.every(l => l.dp > 0), bill = hasDp ? sum(o.lines.map(l => l.dp * sum(l.sz))) * (1 - (o.di || 0) / 100) : 0;
   const szT = l => { const r = des(l.d) || [l.d, '', '', '', l.f]; return l.sz.map((v, i) => v ? szName(r, i) + '×' + v : '').filter(Boolean).join('  '); };
   S.cur = { k: 'review' };
-  page('Review order', o.party, o.lines.map((l, k) => '<div class="row"><img class="ph" data-ph="' + esc(l.ph || '') + '" alt=""><div class="m"><b>' + esc(l.d) + '</b><span class="xs mut">' + esc(l.f) + ' · ' + szT(l) + '</span></div><div class="r"><b>' + sum(l.sz) + ' pcs</b><button type="button" class="lnk xs" data-e="' + k + '">Change</button></div></div>').join('') +
+  page('Review order', o.party, '<div class="sh">' + o.lines.map((l, k) => '<div class="row"><img class="ph" data-ph="' + esc(l.ph || '') + '" alt=""><div class="m"><b>' + esc(l.d) + '</b><span class="xs mut">' + esc(l.f) + ' · ' + szT(l) + '</span></div><div class="r"><b>' + sum(l.sz) + ' pcs</b><button type="button" class="lnk xs" data-e="' + k + '" style="min-height:44px">Change</button></div></div>').join('') + '</div>' +
     '<div class="kp" style="margin-top:12px"><div><small>Pieces</small><b>' + fmt(ordPcs(o)) + '</b></div><div><small>MRP value</small><b>' + rs(ordMrp(o)) + '</b></div><div><small>Bill value' + (o.di ? ' (less ' + o.di + '%)' : '') + '</small><b>' + (hasDp ? rs(bill) : '–') + '</b>' + (hasDp ? '' : '<small>when dealer prices are in</small>') + '</div><div><small>Designs</small><b>' + o.lines.length + '</b></div></div>' +
     '<label class="sm mut" for="onote">Note for Rahul (optional)</label><textarea class="in" id="onote" style="margin-top:4px">' + esc(o.note || '') + '</textarea>' +
     '<button type="button" class="btn" id="osave" style="margin-top:12px">Send order</button><p class="xs mut" style="text-align:center">Saved on this phone first; goes to Rahul the moment there is signal. Never sent twice.</p>',
-    '', '<button type="button" class="lnk" id="rb" aria-label="Back">‹</button>');
+    '', '<button type="button" class="lnk" id="rb" aria-label="Back">' + ico('back') + '</button>');
   photos(); $('rb').onclick = () => go('order');
   $('onote').oninput = e => { o.note = e.target.value; keepOrd(); };
   document.querySelectorAll('[data-e]').forEach(b => b.onclick = () => { const l = o.lines[Number(b.dataset.e)]; if (des(l.d)) designBox(l.d, true); else toast('This design is no longer in fresh stock.'); });
@@ -702,7 +747,7 @@ function rsTab() {
   const ks = Object.keys(by).sort((a, b) => by[b].w - by[a].w);
   page('RS stores', ks.length + ' stores · read only',
     '<div class="kp"><div><small>Sold last 7 days</small><b>' + fmt(sum(ks.map(k => by[k].w))) + ' pcs</b><small>' + rs(sum(ks.map(k => by[k].wv))) + '</small></div><div><small>Open requirements</small><b>' + open.length + '</b><small>' + fmt(sum(open.map(x => x[4]))) + ' pcs</small></div></div>' +
-    '<div class="sec"><h3>By store</h3></div>' + ks.map(k => { const b = by[k]; return '<div class="row"><div class="m"><b>' + esc(k) + '</b><span class="xs mut">' + esc(b.n || '–') + (b.c ? ' · counted ' + dm(b.c[0]) + ': ' + fmt(b.c[2]) + ' pcs' : ' · no stock count yet') + '</span></div><div class="r"><b>' + fmt(b.w) + ' pcs</b><span class="xs mut">7 days · ' + fmt(b.m) + ' in 40</span>' + (b.r ? '<span class="tag amb">' + b.r + ' req.</span>' : '') + '</div></div>'; }).join('') +
-    '<div class="sec"><h3>Open requirements<small>' + open.length + '</small></h3></div>' + (open.length ? open.slice().reverse().slice(0, 60).map(x => '<div class="row"><div class="m"><b>' + esc(x[2]) + ' · ' + esc(x[3]) + '</b><span class="xs mut">' + esc(x[0]) + ' · ' + dm(x[1]) + (x[6] ? ' · ' + esc(x[6]) : '') + '</span></div><div class="r"><b>' + fmt(x[4]) + ' pcs</b><span class="tag ' + (x[5] === 'Raised' ? 'amb' : 'core') + '">' + esc(x[5]) + '</span></div></div>').join('') : '<p class="sm mut">None open.</p>') +
+    '<div class="sh"><div class="sec"><h3>By store</h3></div>' + ks.map(k => { const b = by[k]; return '<div class="row"><div class="m"><b>' + esc(k) + '</b><span class="xs mut">' + esc(b.n || '–') + (b.c ? ' · counted ' + dm(b.c[0]) + ': ' + fmt(b.c[2]) + ' pcs' : ' · no stock count yet') + '</span></div><div class="r"><b>' + fmt(b.w) + ' pcs</b><span class="xs mut">7 days · ' + fmt(b.m) + ' in 40</span>' + (b.r ? '<span class="tag amb">' + b.r + ' req.</span>' : '') + '</div></div>'; }).join('') + '</div>' +
+    '<div class="sh"><div class="sec"><h3>Open requirements<small>' + open.length + '</small></h3></div>' + (open.length ? open.slice().reverse().slice(0, 60).map(x => '<div class="row"><div class="m"><b>' + esc(x[2]) + ' · ' + esc(x[3]) + '</b><span class="xs mut">' + esc(x[0]) + ' · ' + dm(x[1]) + (x[6] ? ' · ' + esc(x[6]) : '') + '</span></div><div class="r"><b>' + fmt(x[4]) + ' pcs</b><span class="tag ' + (x[5] === 'Raised' ? 'amb' : 'core') + '">' + esc(x[5]) + '</span></div></div>').join('') : '<p class="sm mut">None open.</p>') + '</div>' +
     '<p class="xs mut" style="margin-top:12px">Sales, counts and requirements are entered in the Regency app (RS tab). Today: ' + dm(t) + '.</p>');
 }
