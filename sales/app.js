@@ -2,7 +2,7 @@
    Everything it shows is kept in the phone's own store (IndexedDB) and drawn from there first; the server (Sap.js in the Regency app)
    is asked in the background. Orders, visits, payment notes, papers (drop.js) and money collected at the shop go into an outbox and are sent when the signal is back. */
 'use strict';
-const VER = '2026-12-29f';
+const VER = '2026-12-29g';
 const Q = new URLSearchParams(location.search);
 const API = Q.get('api') || 'https://script.google.com/macros/s/AKfycbwoCvLVjMpwo2BGd6uI_JyBPwTSpCSXsK3ePJZ4EWqN51uE-QhdabSFTRNRWLPjGd0Jbw/exec';
 const TEST = Q.has('test');
@@ -252,6 +252,7 @@ function signIn(msg) {
 async function signOut(expired) {
   if (!expired) { if (S.ob.length && !(await ask('Still waiting to send', S.ob.length + ' item(s) have not gone yet. Sign out anyway? They stay on this phone and go after the next sign-in.', 'Sign out', 'Stay'))) return;
     post('api_sapSignOut', [S.sess.token, S.sess.dev]).catch(() => {}); }
+  rspForget();   // RS stores (rs.js): pay, drafts, mobiles
   S.sess = null; S.D = null; S.K = null; S.C = null; S.cp = []; S.cf = null; S.cfor = ''; S.dr = []; DB.del('kv', 'dr').catch(() => {}); await DB.del('kv', 'sess'); DB.del('kv', 'C').catch(() => {}); DB.del('kv', 'cpick').catch(() => {}); sugOut(); signIn(expired ? 'Please sign in again.' : '');
 }
 function moreMenu() {
@@ -601,6 +602,7 @@ async function flush() {
   const FN = { order: 'api_sapOrder', visit: 'api_sapVisit', note: 'api_sapNote', cheque: 'api_sapCheque', collect: 'api_sapCollect', ret: 'api_sapReturn', drop: 'api_sapDrop', dparty: 'api_sapDropParty', share: 'api_sapShare' };
   try {
     for (const it of S.ob.slice()) {
+      if (/^rs/.test(it.kind)) { if (await rspSend(it)) continue; break; }   // RS stores (rs.js)
       const here = () => !it.zone || it.zone === curZone();   // the copy on screen is that zone's
       let args = it.kind === 'note' || it.kind === 'ret' || it.kind === 'dparty' ? [it.x] : [it.x, it.zone];
       if (it.kind === 'drop') try { args = [await dropArgs(it.x)]; } catch (e) { continue; }   // two pages become one PDF: that needs the internet once
@@ -716,7 +718,7 @@ function order() {
       $('ol').querySelectorAll('[data-o]').forEach(b => b.onclick = () => startOrder(b.dataset.o)); };
     $('oq').oninput = show; show(); return;
   }
-  const o = S.ord, p = pty(o.pc), warn = p && p[4] > 90 ? '<div class="band sm att">' + rs(p[3]) + ' due · oldest bill ' + p[4] + ' days. The order is still taken.</div>' : '';
+  const o = S.ord, p = pty(o.pc), hw = ((S.D.sales || {}).hold || {})[o.pc], warn = (hw ? '<div class="band sm att"><b>On hold: Niraj has to release.</b> ' + esc(hw) + '</div>' : '') + (p && p[4] > 90 ? '<div class="band sm att">' + rs(p[3]) + ' due · oldest bill ' + p[4] + ' days. The order is still taken.</div>' : '');
   page(p ? shortN(p) : o.party, 'Order · tap a design', warn + sugSeg(o) + (sugOn(o) ? sugBody(o) : stockBody(true)),
     '<div class="obar"><div class="in2"><div style="flex:1" class="sm" id="obt">' + obarT(o) + '</div><button type="button" class="btn" id="orv"' + (o.lines.length ? '' : ' disabled') + '>Review ›</button></div></div><div style="height:70px"></div>',
     '<button type="button" class="lnk" id="ox" aria-label="Close order">' + ico('x') + '</button>');
@@ -741,22 +743,4 @@ function review() {
     const x = { pid: o.pid, pc: o.pc, party: o.party, note: o.note || '', bill: Math.round(bill), lines: o.lines.map(l => ({ d: l.d, a: 0, m: l.m, f: l.f, sz: l.sz })) };
     await queue('order', x, 'Order · ' + o.party + ' · ' + ordPcs(o) + ' pcs'); S.ord = null; keepOrd(); buzz([20, 40, 20]); toast('Order saved on this phone · sending'); go('today');
   };
-}
-
-/* ---------------------------------------------------------------- RS stores (read only in the first version) */
-function rsTab() {
-  const R = S.D && S.D.rs;
-  if (!R) return page('RS stores', '', loading());
-  if (R.err) return page('RS stores', '', '<p class="sm att">' + esc(R.err) + '</p>');
-  const t = todayIso(), wk = new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10), by = {};
-  (R.stores || []).forEach(s => { by[s[0]] = { n: s[1], w: 0, wv: 0, m: 0, mv: 0, c: null, r: 0 }; });
-  (R.sale || []).forEach(x => { const b = by[x[1]] || (by[x[1]] = { n: '', w: 0, wv: 0, m: 0, mv: 0, c: null, r: 0 }); b.m += x[2]; b.mv += x[3] || 0; if (x[0] >= wk) { b.w += x[2]; b.wv += x[3] || 0; } });
-  (R.count || []).forEach(x => { if (by[x[1]]) by[x[1]].c = x; });
-  const open = (R.reqs || []).filter(x => x[5] !== 'Dispatched'); open.forEach(x => { if (by[x[2]]) by[x[2]].r++; });
-  const ks = Object.keys(by).sort((a, b) => by[b].w - by[a].w);
-  page('RS stores', ks.length + ' stores · read only',
-    '<div class="kp"><div><small>Sold last 7 days</small><b>' + fmt(sum(ks.map(k => by[k].w))) + ' pcs</b><small>' + rs(sum(ks.map(k => by[k].wv))) + '</small></div><div><small>Open requirements</small><b>' + open.length + '</b><small>' + fmt(sum(open.map(x => x[4]))) + ' pcs</small></div></div>' +
-    '<div class="sh"><div class="sec"><h3>By store</h3></div>' + ks.map(k => { const b = by[k]; return '<div class="row"><div class="m"><b>' + esc(k) + '</b><span class="xs mut">' + esc(b.n || '–') + (b.c ? ' · counted ' + dm(b.c[0]) + ': ' + fmt(b.c[2]) + ' pcs' : ' · no stock count yet') + '</span></div><div class="r"><b>' + fmt(b.w) + ' pcs</b><span class="xs mut">7 days · ' + fmt(b.m) + ' in 40</span>' + (b.r ? '<span class="tag amb">' + b.r + ' req.</span>' : '') + '</div></div>'; }).join('') + '</div>' +
-    '<div class="sh"><div class="sec"><h3>Open requirements<small>' + open.length + '</small></h3></div>' + (open.length ? open.slice().reverse().slice(0, 60).map(x => '<div class="row"><div class="m"><b>' + esc(x[2]) + ' · ' + esc(x[3]) + '</b><span class="xs mut">' + esc(x[0]) + ' · ' + dm(x[1]) + (x[6] ? ' · ' + esc(x[6]) : '') + '</span></div><div class="r"><b>' + fmt(x[4]) + ' pcs</b><span class="tag ' + (x[5] === 'Raised' ? 'amb' : 'core') + '">' + esc(x[5]) + '</span></div></div>').join('') : '<p class="sm mut">None open.</p>') + '</div>' +
-    '<p class="xs mut" style="margin-top:12px">Sales, counts and requirements are entered in the Regency app (RS tab). Today: ' + dm(t) + '.</p>');
 }
