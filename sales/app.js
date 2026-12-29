@@ -2,7 +2,7 @@
    Everything it shows is kept in the phone's own store (IndexedDB) and drawn from there first; the server (Sap.js in the Regency app)
    is asked in the background. Orders, visits, payment notes and money collected at the shop go into an outbox and are sent when the signal is back. */
 'use strict';
-const VER = '2026-12-28e';
+const VER = '2026-12-29a';
 const Q = new URLSearchParams(location.search);
 const API = Q.get('api') || 'https://script.google.com/macros/s/AKfycbwoCvLVjMpwo2BGd6uI_JyBPwTSpCSXsK3ePJZ4EWqN51uE-QhdabSFTRNRWLPjGd0Jbw/exec';
 const TEST = Q.has('test');
@@ -80,6 +80,8 @@ document.head.insertAdjacentHTML('beforeend', '<style>' + [
   '.toast{position:fixed;left:50%;bottom:140px;transform:translateX(-50%);background:var(--ink);color:#fff;border-radius:12px;padding:10px 14px;z-index:70;font-size:14px;max-width:92vw}',
   'table.t{width:100%;border-collapse:collapse;font-size:13px}table.t th{text-align:left;color:var(--mut);font-weight:600;border-bottom:1px solid var(--line);padding:5px 4px}table.t td{border-bottom:1px solid var(--line);padding:6px 4px}table.t .n{text-align:right}',
   '.more{display:block;width:100%;padding:12px;color:var(--navy);font-weight:700}',
+  '.dwk{border-bottom:1px solid var(--line);padding-bottom:8px}.dwk .row{border-bottom:0;padding-bottom:4px}.dwks{min-height:44px;padding:8px 14px;border:1.5px solid var(--navy);border-radius:10px;color:var(--navy);background:#fff;font-weight:700;font-size:14px}',   /* owner 29 Dec: Due this week */
+  '.ndg{display:flex;gap:6px;margin:8px 0}.ndl{flex:1;min-height:44px;border:1.5px solid var(--navy);border-radius:10px;color:var(--navy);background:#fff;font-weight:700}.ndl[aria-pressed=true]{background:var(--navy);color:#fff}.ndt{white-space:pre-wrap;border:1px solid var(--line);border-radius:12px;padding:12px;background:var(--band);font-size:15px;line-height:1.5}',
   '.vpc{border:1px solid var(--line);border-left:5px solid var(--navy);border-radius:14px;padding:4px 12px 6px;margin:0 0 12px;background:#fff}.vpr{display:flex;gap:10px;align-items:center;border-top:1px solid var(--line);padding:10px 0}.vpr:first-of-type{border-top:0}',
   '.vpm{flex:1;min-width:0;text-align:left}.vpn{display:block;font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.vpk{flex:none;min-width:98px;min-height:44px;border:1.5px solid var(--navy);color:var(--navy);border-radius:12px;font-weight:700;font-size:14px;background:#fff}.vpk.on{border-color:var(--grn);color:var(--grn);background:var(--grng)}',
   '.rtl{display:flex;gap:8px;align-items:center;border-bottom:1px solid var(--line);padding:8px 0}.rtl .m{flex:1;min-width:0;font-size:14px}.rtn{width:78px;border:1.5px solid var(--grey);border-radius:10px;padding:10px 6px;text-align:center;font-size:16px}',
@@ -220,9 +222,10 @@ function moreMenu() {
   modal('<h2>' + esc(u.name) + '</h2><p class="mut sm">' + esc(u.role) + (u.zone ? ' · zone ' + u.zone : '') + ' · app ' + VER + '</p>' +
     (u.owner && Z.length ? '<p class="sm" style="margin:12px 0 6px"><b>Show zone</b></p><div class="chips">' + Z.map(z => '<button type="button" class="chip" data-z="' + z[0] + '" aria-pressed="' + ((S.zone || S.D.sales && S.D.sales.zone) === z[0]) + '">' + z[0] + ' · ' + esc(z[1]) + '</button>').join('') + '</div>' : '') +
     (S.ob.length ? '<p class="sm" style="margin:12px 0 4px"><b>Waiting to send</b></p>' + S.ob.map(x => '<div class="row"><div class="m"><b>' + esc(x.label) + '</b><span class="xs ' + (x.err ? 'att' : 'mut') + '">' + esc(x.err || 'Goes when the signal is back') + '</span></div>' + (x.err ? '<button type="button" class="lnk sm" data-drop="' + esc(x.pid) + '">Remove</button>' : '') + '</div>').join('') : '') +
+    '<button type="button" class="btn ghost" data-g style="margin-top:12px">How to use the app (guides)</button>' +
     '<div class="acts"><button type="button" class="btn ghost" data-o>Sign out</button><button type="button" class="btn" data-c>Close</button></div>',
   (m, close) => {
-    m.querySelector('[data-c]').onclick = close; m.querySelector('[data-o]').onclick = () => { close(); signOut(); };
+    m.querySelector('[data-c]').onclick = close; m.querySelector('[data-o]').onclick = () => { close(); signOut(); }; m.querySelector('[data-g]').onclick = () => { close(); guides(); };
     m.querySelectorAll('[data-z]').forEach(b => b.onclick = async () => { close(); S.zone = Number(b.dataset.z); keep('zone', S.zone); S.D = (await DB.get('kv', 'D' + S.zone).catch(() => null)) || S.D; go(S.tab); refresh(true); });
     m.querySelectorAll('[data-drop]').forEach(b => b.onclick = async () => { if (!(await ask('Remove it?', 'It was refused by the server and will not be sent.', 'Remove', 'Keep'))) return; await DB.del('outbox', b.dataset.drop); S.ob = S.ob.filter(x => x.pid !== b.dataset.drop); close(); pill(); redraw(); });
   });
@@ -245,13 +248,81 @@ function today() {
     '<div class="kpw"><small>Collected this month</small><b>' + rs(m.c) + '</b>' + (m.ct ? '<div class="meter"><i style="width:' + Math.min(100, cp) + '%"></i></div><small>' + cp + '% of ' + rs(m.ct) + ' collection target' + (m.cs ? ' (suggested)' : '') + '</small>' : '') +
     (m.cf ? '<small>+ ' + rs(m.cf) + ' collected, not yet in Pratham</small>' : '') + '</div></div>' +   // owner 27 Dec (Ctg.js): collection target
     '<div class="sec"><h3>Promises due today<small>' + pr.length + '</small></h3></div>' + (pr.length ? pr.map(p => prow(p, '<b>' + rs(p[6][1]) + '</b><span class="xs mut">promised</span>')).join('') : '<p class="sm mut">None today.</p>') +
+    dueWk(s) +
     (brk.length ? '<div class="sec"><h3>Promises broken this week<small>' + brk.length + '</small></h3></div>' + brk.map(b => { const p = pty(b[0]) || [b[0], b[1], '', 0, 0]; return prow(p, '<b class="att">' + rs(b[3]) + '</b><span class="xs mut">' + dm(b[2]) + '</span>'); }).join('') : '') +
     (s.plan && s.plan.list && s.plan.list.length && t === todayIso() ? '' : '<div class="sec"><h3>Visits to make<small>dues, no visit in 30 days</small></h3></div>' + (sug.length ? sug.map(p => prow(p, dueR(p), esc(p[2] || '') + (p[8] ? ' · last visit ' + dm(p[8][0]) : ' · no visit yet'))).join('') : '<p class="sm mut">All parties with dues were visited this month.</p>')) +   // today's plan takes this list's place (Vp.js)
     (myV ? '<p class="xs mut">' + myV + ' visit note(s) on this phone waiting to send.</p>' : '') +
     '<div class="sec"><h3>Bills over 90 days<small>' + o90.length + ' parties</small></h3></div>' + (o90.length ? o90.slice(0, 15).map(p => prow(p, dueR(p))).join('') + (o90.length > 15 ? '<button type="button" class="more" id="t90">All ' + o90.length + ' in Parties ›</button>' : '') : '<p class="sm mut">None.</p>') +
     fcToday(L) + rtToday(t) + '<div class="sec"><h3>My orders</h3></div>' + ordersList();
   page('Today', (s.name || u.name) + (u.owner ? ' · zone ' + s.zone : ''), body);
-  wireRows(); wirePlan(); if ($('t90')) $('t90').onclick = () => { S.pf = 'o90'; go('parties'); };
+  wireRows(); wirePlan(); wireDue(); if ($('t90')) $('t90').onclick = () => { S.pf = 'o90'; go('parties'); };
+}
+/* Due this week (owner 29 Dec): bills falling due Monday-Sunday (bill date + the party's credit days), oldest first; Send statement on each */
+function dueWk(s) {
+  const W = s.dueWk; if (!W || !W.rows) return '';
+  const L = W.rows.filter(x => pty(x[0]));
+  return '<div class="sec"><h3>Due this week<small>' + L.length + ' parties · ' + rs(sum(L.map(x => x[1]))) + '</small></h3></div>' + (L.length ? L.map(x => { const p = pty(x[0]);
+    return '<div class="dwk">' + prow(p, '<b>' + rs(x[1]) + '</b><span class="xs ' + (x[3] > 90 ? 'att' : 'mut') + '">' + x[3] + ' days</span>', esc(p[2] || '') + ' · ' + x[2] + ' bill' + (x[2] > 1 ? 's' : '') + ' due ' + dm(x[4])) +
+      '<button type="button" class="dwks" data-st="' + esc(x[0]) + '">Send statement</button></div>'; }).join('') : '<p class="sm mut">No bills fall due this week (' + dm(W.from) + ' to ' + dm(W.to) + ').</p>');
+}
+function wireDue() { document.querySelectorAll('.dwks').forEach(b => b.onclick = () => sendStmt(b.dataset.st)); }
+function sendStmt(code) {
+  if (!S.net) return toast('Statements need the internet.');
+  if (typeof stmtSend !== 'function') return toast('Open the app again to get statements.');
+  stmtSend(code, call, toast);   // preview first (g15): the bills, then PDF on WhatsApp or text; noted in Follow-up
+}
+/* Turnover slab nudge (owner 29 Dec): parties within Rs 1 lakh of the next slab; text in Telugu or English, preview first, noted in Follow-up */
+function nudgeText(p, n, lang) {
+  const amt = rs(n[0]).replace('₹', 'Rs '), who = (S.sess.user.name || '').split(' ')[0];
+  if (lang === 'te') return p[1] + ' గారికి నమస్కారం.\nఈ సంవత్సరం (31 మార్చి లోపు) ఇంకా ' + amt + ' కొనుగోలు చేస్తే మీకు ' + n[1] + '% టర్నోవర్ డిస్కౌంట్ వస్తుంది' + (n[2] ? ' (ఇప్పుడు ' + n[2] + '%)' : '') + '.' + (n[3] ? '\n(మీ గ్రూప్ ' + n[3] + ' తో కలిపి)' : '') + '\n- ' + who + ', Regency';
+  return 'Dear ' + p[1] + ',\n' + amt + ' more this year (by 31 March) = ' + n[1] + '% turnover discount' + (n[2] ? ' (now ' + n[2] + '%)' : '') + '.' + (n[3] ? '\n(Counted with your group ' + n[3] + ')' : '') + '\n- ' + who + ', Regency';
+}
+function nudgeBox(p) {
+  const n = ((S.D.sales || {}).nudge || {})[p[0]]; if (!n) return;
+  let lang = localStorage.getItem('rg_ndl') || 'te';
+  const draw = () => '<h2>Send nudge</h2><p class="sm mut">' + esc(p[1]) + ': ' + rs(n[0]) + ' more = ' + n[1] + '% slab. Check the message, then send.</p>' +
+    '<div class="ndg" role="group" aria-label="Language"><button type="button" class="ndl" data-l="te" aria-pressed="' + (lang === 'te') + '">తెలుగు</button><button type="button" class="ndl" data-l="en" aria-pressed="' + (lang === 'en') + '">English</button></div>' +
+    '<div class="ndt" id="ndt">' + esc(nudgeText(p, n, lang)) + '</div>' +
+    '<div class="acts"><button type="button" class="btn" id="nds">Send on WhatsApp</button><button type="button" class="btn ghost" id="ndx">Close</button></div>';
+  modal(draw(), function wire(m) {
+    m.querySelectorAll('.ndl').forEach(b => b.onclick = () => { lang = b.dataset.l; localStorage.setItem('rg_ndl', lang); m.querySelector('.box').innerHTML = draw(); wire(m); });
+    m.querySelector('#ndx').onclick = () => m.remove();
+    m.querySelector('#nds').onclick = async () => { const txt = nudgeText(p, n, lang);
+      if (navigator.share) { try { await navigator.share({ text: txt }); } catch (e) { return toast('Not sent'); } } else window.open('https://wa.me/?text=' + encodeURIComponent(txt), '_blank');
+      m.remove(); try { const r = await call('api_sapNudgeSent', p[0], p[1], lang); toast(r && r.error ? r.error : 'Noted in follow-up: nudge sent'); } catch (e) { toast('Sent. Not noted: ' + e.message); } };
+  });
+}
+/* Guides on the phone (owner 27 + 29 Dec): the walkthroughs made for this login (REG · Masters > Walkthroughs), step by step, then 3 questions;
+   ticks go to Walkthrough progress as in the main app. Executives start in Telugu (script); the choice stays on this phone. */
+const GL = [['te', 'తెలుగు'], ['tel', 'Telugu (ABC)'], ['hi', 'हिन्दी'], ['hil', 'Hindi (ABC)'], ['en', 'English']];
+const gT = (o, l) => !o ? '' : typeof o === 'string' ? o : (o[l] || o.en || '');
+async function guides() {
+  if (!S.net) return toast('Guides need the internet.');
+  let d; try { d = await call('api_wtMine'); } catch (e) { return toast(e.message); }
+  const L = (d.guides || []).filter(g => g.forMe), l = localStorage.getItem('rg_gl') || 'te';
+  modal('<h2>How to use the app</h2>' + (L.length ? L.map(g => '<button type="button" class="row" data-gid="' + esc(g.id) + '"><div class="m"><b>' + esc(gT(g.title, l)) + '</b><span class="xs mut">' + g.min + ' min · ' + g.sum.ticked + ' of ' + g.sum.total + ' steps' + (g.sum.done ? ' · done ✓' : '') + '</span></div><div class="r">›</div></button>').join('') : '<p class="sm mut">No guides for you yet.</p>') +
+    '<div class="acts"><button type="button" class="btn" data-c>Close</button></div>', (m, close) => {
+    m.querySelector('[data-c]').onclick = close; m.querySelectorAll('[data-gid]').forEach(b => b.onclick = () => { close(); guide(b.dataset.gid); }); });
+}
+async function guide(id) {
+  let g; try { g = await call('api_wtGuide', id); if (g.error) throw new Error(g.error); } catch (e) { return toast(e.message); }
+  let l = localStorage.getItem('rg_gl') || 'te', i = 0, qi = -1, right = 0;
+  const chips = () => '<div class="chips" role="group" aria-label="Language">' + GL.map(x => '<button type="button" class="chip" data-l="' + x[0] + '" aria-pressed="' + (x[0] === l) + '">' + x[1] + '</button>').join('') + '</div>';
+  const body = () => { const n = g.steps.length;
+    if (qi < 0) return '<h2>' + esc(gT(g.title, l)) + '</h2>' + chips() + '<p class="xs mut">Step ' + (i + 1) + ' of ' + n + '</p><div class="meter"><i style="width:' + Math.round(100 * (i + 1) / n) + '%"></i></div>' +
+      '<div class="ndt">' + esc(gT(g.steps[i].t, l)) + '</div><div class="acts">' + (i ? '<button type="button" class="btn ghost" data-b>Back</button>' : '<button type="button" class="btn ghost" data-c>Close</button>') + '<button type="button" class="btn" data-n>' + (i < n - 1 ? 'Next' : 'Questions') + '</button></div>';
+    const Q = (g.quiz || [])[qi]; if (!Q) return '<h2>' + esc(gT(g.title, l)) + '</h2><p>' + right + ' of ' + g.quiz.length + ' right' + (right === g.quiz.length ? ' ✓ Well done.' : '. Read the steps once more and try again.') + '</p><div class="acts"><button type="button" class="btn" data-c>Close</button></div>';
+    const L = ['te', 'tel', 'hi', 'hil', 'en'].indexOf(l), pick = a => Array.isArray(a) ? a[L === 4 ? 0 : L + 1] || a[0] : gT(a, l);
+    return '<h2>Question ' + (qi + 1) + ' of ' + g.quiz.length + '</h2>' + chips() + '<p><b>' + esc(pick(Q.q)) + '</b></p>' + Q.o.map((o, k) => '<button type="button" class="btn ghost" style="margin:8px 0" data-o="' + k + '">' + esc(pick(o)) + '</button>').join(''); };
+  modal(body(), function wire(m, close) {
+    const re = () => { m.querySelector('.box').innerHTML = body(); wire(m, close); };
+    m.querySelectorAll('[data-l]').forEach(b => b.onclick = () => { l = b.dataset.l; localStorage.setItem('rg_gl', l); re(); });
+    const c = m.querySelector('[data-c]'); if (c) c.onclick = () => m.remove();
+    const bk = m.querySelector('[data-b]'); if (bk) bk.onclick = () => { i--; re(); };
+    const nx = m.querySelector('[data-n]'); if (nx) nx.onclick = () => { call('api_wtTick', id, g.steps[i].n).catch(() => {}); if (i < g.steps.length - 1) i++; else qi = 0; re(); };
+    m.querySelectorAll('[data-o]').forEach(b => b.onclick = () => { const Q = g.quiz[qi], ok = +b.dataset.o === Q.ok; if (ok) right++; toast(ok ? 'Right ✓' : 'Not quite'); qi++;
+      if (qi >= g.quiz.length) call('api_wtQuiz', id, right, g.quiz.length).catch(() => {}); re(); });
+  });
 }
 /* ---------------------------------------------------------------- today's visit plan (owner 27 Dec; Vp.js): set by Niraj, or suggested by the app.
    'Visited' = a visit in the outbox with the phone's place (asked once by the phone; refused = saved without it). */
@@ -328,6 +399,8 @@ async function party(code, noFetch) {
       (fcOf(p).length ? '<div class="band sm"><b>' + rs(sum(fcOf(p).map(y => y[2]))) + ' collected, not yet in Pratham</b> · ' + fcOf(p).map(y => esc(y[1]) + ' ' + rs(y[2]) + ' ' + dm(y[0]) + (y[3] ? ' (on this phone)' : '')).join(' · ') + '</div>' : '') +
       '<div class="acts"><button type="button" class="btn" id="yo">Take order</button><button type="button" class="btn ghost" id="yv">Record visit</button></div>' +
       '<button type="button" class="btn ghost" id="yc" style="margin-bottom:12px">Collect payment</button>' +
+      ((S.D.sales || {}).nudge && S.D.sales.nudge[p[0]] ? '<div class="band sm"><b>' + rs(S.D.sales.nudge[p[0]][0]) + ' more this year = ' + S.D.sales.nudge[p[0]][1] + '% turnover discount</b>' + (S.D.sales.nudge[p[0]][3] ? ' · group ' + esc(S.D.sales.nudge[p[0]][3]) : '') + '</div>' : '') +
+      '<div class="acts"><button type="button" class="btn ghost" id="ys">Send statement</button>' + ((S.D.sales || {}).nudge && S.D.sales.nudge[p[0]] ? '<button type="button" class="btn ghost" id="yt">Send nudge</button>' : '') + '</div>' +
       (rtOn() ? '<button type="button" class="btn ghost" id="yr" style="margin-bottom:12px">Ask for a return</button>' + rtRows(rtMine().filter(q => q[2] === p[0]), 'Returns asked', p[0]) : '') +
       (u.follow ? '<button type="button" class="btn ghost" id="yn" style="margin-bottom:12px">Payment note / promise</button>' : '') +
       (p[8] ? '<div class="band sm">Last visit ' + dm(p[8][0]) + (p[8][2] ? ' · ' + esc(p[8][2]) : '') + '</div>' : '') +
@@ -336,7 +409,7 @@ async function party(code, noFetch) {
       (x && x.months && x.months.length ? '<div class="sec"><h3>Sale this year<small>v last year</small></h3></div><table class="t"><tbody>' + x.months.map(m => '<tr><td>' + esc(m[0]) + '</td><td class="n">' + rs(m[1]) + '</td><td class="n mut">' + rs(m[2]) + '</td></tr>').join('') + '</tbody></table>' : '') +
       (x ? '' : '<p class="xs mut" style="margin-top:10px">' + (S.net ? 'Bringing the full party sheet…' : 'Full party sheet when online.') + '</p>'),
       '', '<button type="button" class="lnk" id="yb" aria-label="Back">‹</button>');
-    $('yb').onclick = () => go(from); $('yo').onclick = () => startOrder(p[0]); $('yv').onclick = () => visitBox(p); $('yc').onclick = () => collectBox(p); if ($('yr')) $('yr').onclick = () => returnBox(p); if ($('yn')) $('yn').onclick = () => noteBox(p);
+    $('yb').onclick = () => go(from); $('yo').onclick = () => startOrder(p[0]); $('yv').onclick = () => visitBox(p); $('yc').onclick = () => collectBox(p); if ($('yr')) $('yr').onclick = () => returnBox(p); if ($('yn')) $('yn').onclick = () => noteBox(p); $('ys').onclick = () => sendStmt(p[0]); if ($('yt')) $('yt').onclick = () => nudgeBox(p);
   };
   const kx = 'pty' + code, have = await DB.get('kv', kx).catch(() => null); draw(have); if (noFetch) return; window.scrollTo(0, 0);
   try { const x = await call('api_sapParty', code); keep(kx, x); if ($('yb') && S.cur && S.cur.c === code) draw(x); } catch (e) { if (e.srv && $('yb')) toast(e.message); }
