@@ -2,7 +2,7 @@
    Everything it shows is kept in the phone's own store (IndexedDB) and drawn from there first; the server (Sap.js in the Regency app)
    is asked in the background. Orders, visits, payment notes and money collected at the shop go into an outbox and are sent when the signal is back. */
 'use strict';
-const VER = '2026-12-29a';
+const VER = '2026-12-29b';
 const Q = new URLSearchParams(location.search);
 const API = Q.get('api') || 'https://script.google.com/macros/s/AKfycbwoCvLVjMpwo2BGd6uI_JyBPwTSpCSXsK3ePJZ4EWqN51uE-QhdabSFTRNRWLPjGd0Jbw/exec';
 const TEST = Q.has('test');
@@ -62,6 +62,7 @@ document.head.insertAdjacentHTML('beforeend', '<style>' + [
   '.nav button svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.8}.nav button[aria-current=page]{color:var(--navy)}.nav button[aria-current=page] svg{stroke-width:2.3}',
   '.nav .dot{position:absolute;margin:-2px 0 0 18px;background:var(--navy);color:#fff;border-radius:999px;font-size:12px;padding:0 5px}',
   '.chips{display:flex;gap:6px;overflow-x:auto;padding:2px 0 8px;scrollbar-width:none}.chip{border:1px solid var(--line);border-radius:999px;padding:7px 12px;font-size:13px;font-weight:600;white-space:nowrap;background:#fff}.chip[aria-pressed=true]{background:var(--navy);color:#fff;border-color:var(--navy)}',
+  '.chip{min-height:44px}.asof .lnk{min-height:44px;padding:0 4px}.top .lnk{min-height:44px;min-width:44px}.zsw{min-width:96px;font-size:15px}',
   '.in{width:100%;border:1.5px solid var(--grey);border-radius:12px;padding:12px 14px;font-size:16px}.in:focus{outline:none;border-color:var(--navy)}textarea.in{min-height:84px;resize:vertical}',
   '.row{display:flex;gap:10px;align-items:center;width:100%;text-align:left;border-bottom:1px solid var(--line);padding:11px 2px}.row .m{flex:1;min-width:0}.row .m b{display:block;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
   '.row .r{text-align:right;flex:none}.row .r b{display:block}.att{color:var(--deep);font-weight:700}.ok{color:var(--grn);font-weight:600}',
@@ -148,6 +149,13 @@ const ordPcs = o => sum(o.lines.map(l => sum(l.sz)));
 const ordMrp = o => sum(o.lines.map(l => l.m * sum(l.sz)));
 const waiting = kind => S.ob.filter(x => x.kind === kind);
 function bump() { S.D && keep('D' + S.zone, S.D); }
+/* An executive with two zones (owner 29 Dec: Prakash, 2 and 3) switches between them; the phone remembers the last one. */
+const myZones = () => (S.sess && S.sess.user.zones) || [];   // [[zone, name]], only when there are two or more
+const curZone = () => S.zone || (S.D && S.D.sales && S.D.sales.zone) || (S.sess && S.sess.user.zone) || 0;
+const zoneBar = () => myZones().length > 1 ? '<div class="chips" role="group" aria-label="Zone">' + myZones().map(z => '<button type="button" class="chip zsw" data-zz="' + z[0] + '" aria-pressed="' + (curZone() === z[0]) + '">Zone ' + z[0] + '</button>').join('') + '</div>' : '';
+const zoneWord = () => S.sess.user.owner || myZones().length > 1 ? 'zone ' + curZone() : '';
+function wireZones() { document.querySelectorAll('[data-zz]').forEach(b => b.onclick = () => { const z = Number(b.dataset.zz); if (z !== curZone()) setZone(z); }); }
+async function setZone(z) { S.zone = z; keep('zone', z); S.D = await DB.get('kv', 'D' + z).catch(() => null) || null; if (S.zone !== z) return; go(S.tab); refresh(true); }
 
 /* ---------------------------------------------------------------- start: draw from the phone's copy first, then ask the server */
 (async function start() {
@@ -166,12 +174,14 @@ function bump() { S.D && keep('D' + S.zone, S.D); }
 
 async function refresh(force) {
   if (!S.sess || S.busy || (document.hidden && !force)) return; S.busy = true; asOf();
-  const u = S.sess.user;
+  const u = S.sess.user, z = S.zone; let more = false;
   try {
-    const D = await call('api_sapLoad', S.zone || ''); D.got = Date.now(); planKeep(S.D, D); S.D = D; S.sess.user = D.user; keep('sess', S.sess); bump();
+    const D = await call('api_sapLoad', z || ''); D.got = Date.now();
+    if (S.zone !== z) { keep('D' + z, D); more = true; return; }   // he switched while it was loading: this copy is kept for that zone, the new one is asked for
+    planKeep(S.D, D); S.D = D; S.sess.user = D.user; keep('sess', S.sess); bump();
     if (D.user.zone || D.user.owner) { const k = await call('api_sapStock').catch(() => null); if (k && k.rows) { S.K = k; keep('K', k); } }
     if (!S.modalOpen) redraw();
-  } catch (e) { if (e.srv) toast(e.message); } finally { S.busy = false; asOf(); }
+  } catch (e) { if (e.srv && S.zone && /not one of yours/i.test(e.message)) { S.zone = 0; keep('zone', 0); more = true; } else if (e.srv) toast(e.message); } finally { S.busy = false; asOf(); if (more && S.sess) refresh(true); }
   return u;
 }
 function asOf() {
@@ -207,7 +217,8 @@ function signIn(msg) {
       const r = await post('api_sapSignIn', [$('sid').value.trim(), $('spin').value.trim()]);
       if (!r || r.error) throw new Error((r && r.error) || 'Sign-in failed.');
       S.sess = { token: r.token, dev: r.dev, user: r.user }; await keep('sess', S.sess);
-      S.zone = 0; S.D = await DB.get('kv', 'D0').catch(() => null); go(tabs()[0]); refresh(true); flush();
+      if (S.zone && !r.user.owner && !(r.user.zones || []).some(z => z[0] === S.zone)) { S.zone = 0; keep('zone', 0); }
+      const D = await DB.get('kv', 'D' + S.zone).catch(() => null); S.D = D && D.user && D.user.id === r.user.id ? D : null; go(tabs()[0]); refresh(true); flush();
     } catch (e) { $('serr').textContent = e.srv || S.net ? e.message : 'No internet. Sign in needs the internet once.'; b.disabled = false; b.textContent = 'Sign in'; }
   };
   $('sgo').onclick = run; $('spin').onkeydown = e => { if (e.key === 'Enter') run(); };
@@ -219,14 +230,14 @@ async function signOut(expired) {
 }
 function moreMenu() {
   const u = S.sess.user, Z = (S.D && S.D.zones) || [];
-  modal('<h2>' + esc(u.name) + '</h2><p class="mut sm">' + esc(u.role) + (u.zone ? ' · zone ' + u.zone : '') + ' · app ' + VER + '</p>' +
+  modal('<h2>' + esc(u.name) + '</h2><p class="mut sm">' + esc(u.role) + (zoneWord() ? ' · ' + zoneWord() : u.zone ? ' · zone ' + u.zone : '') + ' · app ' + VER + '</p>' +
     (u.owner && Z.length ? '<p class="sm" style="margin:12px 0 6px"><b>Show zone</b></p><div class="chips">' + Z.map(z => '<button type="button" class="chip" data-z="' + z[0] + '" aria-pressed="' + ((S.zone || S.D.sales && S.D.sales.zone) === z[0]) + '">' + z[0] + ' · ' + esc(z[1]) + '</button>').join('') + '</div>' : '') +
     (S.ob.length ? '<p class="sm" style="margin:12px 0 4px"><b>Waiting to send</b></p>' + S.ob.map(x => '<div class="row"><div class="m"><b>' + esc(x.label) + '</b><span class="xs ' + (x.err ? 'att' : 'mut') + '">' + esc(x.err || 'Goes when the signal is back') + '</span></div>' + (x.err ? '<button type="button" class="lnk sm" data-drop="' + esc(x.pid) + '">Remove</button>' : '') + '</div>').join('') : '') +
     '<button type="button" class="btn ghost" data-g style="margin-top:12px">How to use the app (guides)</button>' +
     '<div class="acts"><button type="button" class="btn ghost" data-o>Sign out</button><button type="button" class="btn" data-c>Close</button></div>',
   (m, close) => {
     m.querySelector('[data-c]').onclick = close; m.querySelector('[data-o]').onclick = () => { close(); signOut(); }; m.querySelector('[data-g]').onclick = () => { close(); guides(); };
-    m.querySelectorAll('[data-z]').forEach(b => b.onclick = async () => { close(); S.zone = Number(b.dataset.z); keep('zone', S.zone); S.D = (await DB.get('kv', 'D' + S.zone).catch(() => null)) || S.D; go(S.tab); refresh(true); });
+    m.querySelectorAll('[data-z]').forEach(b => b.onclick = () => { close(); setZone(Number(b.dataset.z)); });
     m.querySelectorAll('[data-drop]').forEach(b => b.onclick = async () => { if (!(await ask('Remove it?', 'It was refused by the server and will not be sent.', 'Remove', 'Keep'))) return; await DB.del('outbox', b.dataset.drop); S.ob = S.ob.filter(x => x.pid !== b.dataset.drop); close(); pill(); redraw(); });
   });
 }
@@ -238,12 +249,12 @@ function prow(p, right, sub) {
 const dueR = p => '<b>' + (p[3] ? rs(p[3]) : '–') + '</b>' + (p[4] ? '<span class="xs ' + (p[4] > 90 ? 'att' : 'mut') + '">' + p[4] + ' days</span>' : '');
 function today() {
   const D = S.D, s = D && D.sales, u = S.sess.user;
-  if (!s) return page('Today', u.name, loading());
+  if (!s) { page('Today', u.name, zoneBar() + loading()); return wireZones(); }
   const t = D.today || todayIso(), L = P(), m = s.month || {};
   const pr = L.filter(p => p[6] && p[6][0] === t), brk = s.brk || [], o90 = L.filter(p => p[4] > 90).sort((a, b) => b[3] - a[3]);
   const sug = L.filter(p => p[3] > 0 && (!p[8] || daysAgo(p[8][0]) > 30)).sort((a, b) => b[3] - a[3]).slice(0, 8);
   const pc = m.t ? Math.round(100 * m.o / m.t) : 0, cp = m.ct ? Math.round(100 * m.c / m.ct) : 0, myV = waiting('visit').length;
-  const body = planBox(s, t) + '<div class="kp"><div><small>Ordered this month</small><b>' + fmt(m.o) + ' pcs</b>' + (m.t ? '<div class="meter"><i style="width:' + Math.min(100, pc) + '%"></i></div><small>' + pc + '% of ' + fmt(m.t) + ' target</small>' : '') + '</div>' +
+  const body = zoneBar() + planBox(s, t) + '<div class="kp"><div><small>Ordered this month</small><b>' + fmt(m.o) + ' pcs</b>' + (m.t ? '<div class="meter"><i style="width:' + Math.min(100, pc) + '%"></i></div><small>' + pc + '% of ' + fmt(m.t) + ' target</small>' : '') + '</div>' +
     '<div><small>Billed this month</small><b>' + fmt(m.b) + ' pcs</b></div>' +
     '<div class="kpw"><small>Collected this month</small><b>' + rs(m.c) + '</b>' + (m.ct ? '<div class="meter"><i style="width:' + Math.min(100, cp) + '%"></i></div><small>' + cp + '% of ' + rs(m.ct) + ' collection target' + (m.cs ? ' (suggested)' : '') + '</small>' : '') +
     (m.cf ? '<small>+ ' + rs(m.cf) + ' collected, not yet in Pratham</small>' : '') + '</div></div>' +   // owner 27 Dec (Ctg.js): collection target
@@ -254,8 +265,8 @@ function today() {
     (myV ? '<p class="xs mut">' + myV + ' visit note(s) on this phone waiting to send.</p>' : '') +
     '<div class="sec"><h3>Bills over 90 days<small>' + o90.length + ' parties</small></h3></div>' + (o90.length ? o90.slice(0, 15).map(p => prow(p, dueR(p))).join('') + (o90.length > 15 ? '<button type="button" class="more" id="t90">All ' + o90.length + ' in Parties ›</button>' : '') : '<p class="sm mut">None.</p>') +
     fcToday(L) + rtToday(t) + '<div class="sec"><h3>My orders</h3></div>' + ordersList();
-  page('Today', (s.name || u.name) + (u.owner ? ' · zone ' + s.zone : ''), body);
-  wireRows(); wirePlan(); wireDue(); if ($('t90')) $('t90').onclick = () => { S.pf = 'o90'; go('parties'); };
+  page('Today', (s.name || u.name) + (zoneWord() ? ' · ' + zoneWord() : ''), body);
+  wireZones(); wireRows(); wirePlan(); wireDue(); if ($('t90')) $('t90').onclick = () => { S.pf = 'o90'; go('parties'); };
 }
 /* Due this week (owner 29 Dec): bills falling due Monday-Sunday (bill date + the party's credit days), oldest first; Send statement on each */
 function dueWk(s) {
@@ -332,13 +343,14 @@ function planKeep(a, b) {   // a tick made on this phone stays ticked when fresh
   const t = {}; o.list.forEach(x => { if (x[4]) t[x[0]] = x; }); n.list.forEach(x => { if (!x[4] && t[x[0]]) { x[4] = 1; if (x[6] == null) x[6] = t[x[0]][6]; } });
 }
 function planBox(s, t) {
-  const P = s.plan; if (!P || !P.list || !P.list.length) return '';
+  const P = s.plan, oth = t === todayIso() && myZones().length > 1 && P && P.oth || [], more = oth.map(o => '<button type="button" class="more" data-zz="' + o[0] + '">' + o[1] + ' more visit' + (o[1] > 1 ? 's' : '') + ' today in zone ' + o[0] + ' ›</button>').join('');
+  if (!P || !P.list || !P.list.length) return more;
   if (t !== todayIso()) return '<div class="vpc"><p class="sm mut" style="margin:8px 0">Today\'s visit plan comes when the phone is online.</p></div>';
   const L = P.list, done = L.filter(x => x[4]).length, dist = m => m == null ? '' : ' · ' + (m >= 1000 ? (m / 1000).toFixed(1) + ' km' : m + ' m') + ' from the shop';
   return '<div class="sec" style="margin-top:4px"><h3>Today\'s visits<small>' + done + ' of ' + L.length + ' done' + (P.by ? ' · plan by ' + esc(P.by) : ' · suggested') + '</small></h3></div>' +
     '<div class="vpc">' + L.map(x => '<div class="vpr"><button type="button" class="vpm" data-p="' + esc(x[0]) + '"><span class="vpn">' + esc(String(x[1]).split(' - ')[0]) + (x[3] ? ' <span class="tag red">On hold</span>' : '') + '</span><span class="xs mut">' + esc(x[2] || '') + dist(x[6]) + '</span></button>' +
       '<button type="button" class="vpk' + (x[4] ? ' on' : '') + '" data-vk="' + esc(x[0]) + '"' + (x[4] ? ' disabled' : '') + '>' + (x[4] ? '✓ Visited' : 'Visited') + '</button></div>').join('') +
-    (planOn() ? '' : '<button type="button" class="lnk xs" id="vgeo" style="padding:8px 0">The place is not saved on this phone: turn it on</button>') + '</div>';
+    (planOn() ? '' : '<button type="button" class="lnk xs" id="vgeo" style="padding:8px 0">The place is not saved on this phone: turn it on</button>') + '</div>' + more;
 }
 function geoNow() {
   return new Promise(ok => { if (!navigator.geolocation || !planOn()) return ok(null);
@@ -370,19 +382,19 @@ function wireRows(root) { (root || document).querySelectorAll('[data-p]').forEac
 /* ---------------------------------------------------------------- Parties */
 const PF = { all: ['All', () => true], due: ['Due', p => p[3] > 0], o90: ['Over 90 days', p => p[4] > 90], pr: ['Promised', p => !!p[6]], nv: ['No visit 30 days', p => !p[8] || daysAgo(p[8][0]) > 30] };
 function parties() {
-  if (!S.D || !S.D.sales) return page('Parties', '', loading());
+  if (!S.D || !S.D.sales) { page('Parties', '', zoneBar() + loading()); return wireZones(); }
   const L = P(), q = (S.pq || '').toUpperCase(), f = PF[S.pf] || PF.all;
   const R = L.filter(p => f[1](p) && (!q || String(p[1]).toUpperCase().includes(q) || String(p[0]).toUpperCase().includes(q) || String(p[2]).toUpperCase().includes(q)))
     .sort((a, b) => S.pf === 'all' ? String(a[1]).localeCompare(String(b[1])) : b[3] - a[3]);
   const due = sum(R.map(p => p[3]));
-  page('My parties', (S.sess.user.owner ? 'Zone ' + S.D.sales.zone + ' · ' : '') + L.length + ' parties · ' + rs(sum(L.map(p => p[3]))) + ' due',
-    '<input class="in" id="pq" placeholder="Find a party, code or town" autocomplete="off" value="' + esc(S.pq || '') + '" style="margin-bottom:8px">' +
+  page('My parties', (zoneWord() ? 'Zone ' + S.D.sales.zone + ' · ' : '') + L.length + ' parties · ' + rs(sum(L.map(p => p[3]))) + ' due',
+    zoneBar() + '<input class="in" id="pq" placeholder="Find a party, code or town" autocomplete="off" value="' + esc(S.pq || '') + '" style="margin-bottom:8px">' +
     '<div class="chips">' + Object.keys(PF).map(k => '<button type="button" class="chip" data-f="' + k + '" aria-pressed="' + (S.pf === k) + '">' + PF[k][0] + '</button>').join('') + '</div>' +
     '<p class="xs mut" style="margin:0 0 4px">' + R.length + ' shown · ' + rs(due) + ' due</p><div id="pl"></div>');
   const draw = n => { $('pl').innerHTML = R.slice(0, n).map(p => prow(p, dueR(p), esc(p[2] || '') + (p[10] ? ' · paid ' + dm(p[10][0]) : '') + (p[7] != null ? ' · <span class="' + (p[7] < 50 ? 'att' : '') + '">kept ' + p[7] + '%</span>' : ''))).join('') +
     (R.length > n ? '<button type="button" class="more" id="pmore">Show ' + Math.min(80, R.length - n) + ' more</button>' : '') + (R.length ? '' : '<p class="sm mut">No party matches.</p>');
     wireRows($('pl')); if ($('pmore')) $('pmore').onclick = () => draw(n + 80); };
-  draw(80);
+  draw(80); wireZones();
   $('pq').oninput = e => { S.pq = e.target.value; const pos = e.target.selectionStart; parties(); const i = $('pq'); i.focus(); i.setSelectionRange(pos, pos); };
   document.querySelectorAll('[data-f]').forEach(b => b.onclick = () => { S.pf = b.dataset.f; parties(); });
 }
@@ -423,7 +435,7 @@ function shrink(file) {   // phone photo -> 1280 px JPEG, base64 without the pre
     img.onerror = () => no(new Error('Could not read the photo.')); img.src = url; });
 }
 async function queue(kind, x, label) {
-  const it = { pid: x.pid, kind: kind, x: x, label: label, t: Date.now(), at: new Date().toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }), zone: S.zone || '' };
+  const it = { pid: x.pid, kind: kind, x: x, label: label, t: Date.now(), at: new Date().toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }), zone: x.z || (myZones().length > 1 ? curZone() : S.zone) || '' };   // the zone it was made in, also when it goes later
   if (kind === 'order') it.o = x;
   await DB.put('outbox', it.pid, it); S.ob.push(it); pill(); flush();
 }
@@ -541,11 +553,12 @@ async function flush() {
   const FN = { order: 'api_sapOrder', visit: 'api_sapVisit', note: 'api_sapNote', cheque: 'api_sapCheque', collect: 'api_sapCollect', ret: 'api_sapReturn' };
   try {
     for (const it of S.ob.slice()) {
+      const here = () => !it.zone || it.zone === curZone();   // the copy on screen is that zone's
       const args = it.kind === 'note' || it.kind === 'ret' ? [it.x] : [it.x, it.zone];
       let r; try { r = await call(FN[it.kind], ...args); } catch (e) { if (!e.srv) break; r = { error: e.message }; }
       if (r && r.error) { it.err = r.error; await DB.put('outbox', it.pid, it); continue; }
       await DB.del('outbox', it.pid); S.ob = S.ob.filter(x => x.pid !== it.pid);
-      if (it.kind === 'order' && S.D && S.D.sales) { const o = it.o; S.D.sales.orders = S.D.sales.orders || []; if (!S.D.sales.orders.some(x => x[0] === r.no)) S.D.sales.orders.unshift([r.no, todayIso(), o.pc, o.party, 'Sent', r.pcs, ordMrp(o), r.hold ? 1 : 0]); bump();
+      if (it.kind === 'order' && S.D && S.D.sales) { const o = it.o; S.D.sales.orders = S.D.sales.orders || []; if (here() && !S.D.sales.orders.some(x => x[0] === r.no)) S.D.sales.orders.unshift([r.no, todayIso(), o.pc, o.party, 'Sent', r.pcs, ordMrp(o), r.hold ? 1 : 0]); bump();
         if (r.hold) notice('Order ' + r.no + ' is on hold', r.hold + ' Niraj or the owner will tell you.'); else toast('Order ' + r.no + ' sent ✓'); }
       if (it.kind === 'visit' && it.x.plan && r && !r.again) { const L = ((S.D && S.D.sales && S.D.sales.plan) || {}).list || [], x = L.find(y => y[0] === it.x.c); if (x && r.m !== '' && r.m != null) { x[6] = r.m; bump(); }
         if (r.set) toast('Shop\'s place saved for next time'); else if (r.m !== '' && r.m != null) toast('Visit sent ✓ · ' + r.m + ' m from the shop'); }
@@ -634,10 +647,10 @@ function startOrder(code) {
   const p = pty(code); if (!p) return;
   if (S.ord && S.ord.lines.length && S.ord.pc !== code) {
     ask('An order is open', 'The order for ' + S.ord.party + ' has ' + S.ord.lines.length + ' design(s). Keep it and start this one later?', 'Go to that order', 'Drop it, start new').then(k => {
-      if (!k) { S.ord = { pid: pid('P'), pc: p[0], party: p[1], di: p[9] || 0, note: '', lines: [] }; keepOrd(); } go('order'); });
+      if (!k) { S.ord = { pid: pid('P'), pc: p[0], party: p[1], di: p[9] || 0, note: '', lines: [], z: myZones().length > 1 ? curZone() : 0 }; keepOrd(); } go('order'); });
     return;
   }
-  if (!S.ord || S.ord.pc !== code) { S.ord = { pid: pid('P'), pc: p[0], party: p[1], di: p[9] || 0, note: '', lines: [] }; keepOrd(); }
+  if (!S.ord || S.ord.pc !== code) { S.ord = { pid: pid('P'), pc: p[0], party: p[1], di: p[9] || 0, note: '', lines: [], z: myZones().length > 1 ? curZone() : 0 }; keepOrd(); }
   go('order');
 }
 function order() {
