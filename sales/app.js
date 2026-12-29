@@ -2,7 +2,7 @@
    Everything it shows is kept in the phone's own store (IndexedDB) and drawn from there first; the server (Sap.js in the Regency app)
    is asked in the background. Orders, visits, payment notes and money collected at the shop go into an outbox and are sent when the signal is back. */
 'use strict';
-const VER = '2026-12-29c';
+const VER = '2026-12-29d';
 const Q = new URLSearchParams(location.search);
 const API = Q.get('api') || 'https://script.google.com/macros/s/AKfycbwoCvLVjMpwo2BGd6uI_JyBPwTSpCSXsK3ePJZ4EWqN51uE-QhdabSFTRNRWLPjGd0Jbw/exec';
 const TEST = Q.has('test');
@@ -122,13 +122,13 @@ const GI = {   // drawn icons, one line weight
 const ico = k => '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">' + (GI[k] || IC[k]) + '</svg>';
 const NAMES = { today: 'Today', parties: 'Parties', order: 'Order', stock: 'Stock', rs: 'RS stores' };
 const app = () => $('app');
-function tabs() { const u = S.sess.user, t = []; if (u.zone || u.owner) t.push('today', 'parties', 'order', 'stock'); if (u.rs) t.push('rs'); return t; }
+function tabs() { const u = S.sess.user, t = []; if (u.zone || u.owner) t.push('today', 'parties', 'order', 'stock'); if (u.rs) t.push('rs'); if (canCat(u) && !t.includes('stock')) t.push('stock'); return t; }   // an RS manager gets the catalogue too
 function topBar(title, sub, left, right) {
   return '<div class="top">' + (left || '<img class="logo" src="icons/icon-192.png" alt="">') + '<div class="t"><b>' + esc(title) + '</b>' + (sub ? '<small>' + esc(sub) + '</small>' : '') + '</div><span id="pill"></span>' + (right || '<button type="button" class="lnk" id="tmore" aria-label="More">' + ico('dots') + '</button>') + '</div>';
 }
 function nav() {
   const T = tabs(); if (T.length < 2) return '';
-  return '<nav class="nav">' + T.map(k => '<button type="button" data-tab="' + k + '"' + (S.tab === k ? ' aria-current="page"' : '') + '><svg viewBox="0 0 24 24" aria-hidden="true">' + IC[k] + '</svg>' + NAMES[k] +
+  return '<nav class="nav">' + T.map(k => '<button type="button" data-tab="' + k + '"' + (S.tab === k ? ' aria-current="page"' : '') + '><svg viewBox="0 0 24 24" aria-hidden="true">' + IC[k] + '</svg>' + (k === 'stock' && !T.includes('order') ? 'Catalogue' : NAMES[k]) +
     (k === 'order' && S.ord && S.ord.lines.length ? '<span class="dot">' + S.ord.lines.length + '</span>' : '') + '</button>').join('') + '</nav>';
 }
 function wireShell() {
@@ -165,9 +165,9 @@ const P = () => (S.D && S.D.sales && S.D.sales.parties) || [];   // [code, name,
 const fcOf = p => ((p && p[11]) || []).concat(S.ob.filter(x => (x.kind === 'cheque' || x.kind === 'collect') && x.x.c === p[0]).map(x => [x.x.d || todayIso(), x.x.mode, x.x.amount, 1]));
 const pty = c => P().find(p => p[0] === c);
 const K = () => (S.K && S.K.rows) || [];   // [design, category, product, pattern, fit, MRP, photo, family, core, dealer price, sizes]
-const des = d => K().find(r => r[0] === d);
+const des = d => K().find(r => r[0] === d) || catK(d);   // catK: a core design without a photo, picked in the catalogue (cat.js)
 const isBottom = r => /TROUSER|DENIM|JEAN|BOTTOM/i.test(String(r[1]) + ' ' + String(r[2]));
-const szName = (r, i) => { const h = String(((S.K && S.K.sizes) || [])[i] || ''), p = h.split('/'); return p.length > 1 ? (isBottom(r) ? p[1] : p[0]) : h; };
+const szName = (r, i) => { const h = String(((S.K && S.K.sizes) || (S.C && S.C.sizes) || [])[i] || ''), p = h.split('/'); return p.length > 1 ? (isBottom(r) ? p[1] : p[0]) : h; };
 const famOf = r => r && r[7] ? K().filter(x => x[7] === r[7]) : (r ? [r] : []);
 const ordPcs = o => sum(o.lines.map(l => sum(l.sz)));
 const ordMrp = o => sum(o.lines.map(l => l.m * sum(l.sz)));
@@ -186,7 +186,7 @@ async function setZone(z) { S.zone = z; keep('zone', z); S.D = await DB.get('kv'
   try {
     const [sess, zone, ob, hist, ord] = await Promise.all([DB.get('kv', 'sess'), DB.get('kv', 'zone'), DB.all('outbox'), DB.get('kv', 'hist'), DB.get('kv', 'ord')]);
     Object.assign(S, { sess: sess || null, zone: zone || 0, ob: (ob || []).sort((a, b) => a.t - b.t), hist: hist || [], ord: ord || null });
-    if (S.sess) { const [D, Kk] = await Promise.all([DB.get('kv', 'D' + S.zone), DB.get('kv', 'K')]); S.D = D || null; S.K = Kk || null; }
+    if (S.sess) { const [D, Kk, C, cp] = await Promise.all([DB.get('kv', 'D' + S.zone), DB.get('kv', 'K'), DB.get('kv', 'C'), DB.get('kv', 'cpick')]); S.D = D || null; S.K = Kk || null; S.C = C || null; S.cp = cp || []; }
   } catch (e) { /* private mode: works for this visit only */ }
   if (!S.sess) signIn(); else go(tabs()[0]);
   setInterval(() => { if (S.ob.length) flush(); }, T.out); setInterval(() => refresh(), T.ref);
@@ -204,7 +204,8 @@ async function refresh(force) {
     if (S.zone !== z) { keep('D' + z, D); more = true; return; }   // he switched while it was loading: this copy is kept for that zone, the new one is asked for
     planKeep(S.D, D); S.D = D; S.sess.user = D.user; keep('sess', S.sess); bump();
     if (D.user.zone || D.user.owner) { const k = await call('api_sapStock').catch(() => null); if (k && k.rows) { S.K = k; keep('K', k); } }
-    if (!S.modalOpen) redraw();
+    S.cerr = ''; await catFetch();
+    if (!S.modalOpen && !document.querySelector('.cmd')) redraw();
   } catch (e) { if (e.srv && S.zone && /not one of yours/i.test(e.message)) { S.zone = 0; keep('zone', 0); more = true; } else if (e.srv) toast(e.message); } finally { S.busy = false; asOf(); if (more && S.sess) refresh(true); }
   return u;
 }
@@ -214,7 +215,7 @@ function asOf() {
     '<button type="button" class="lnk xs" id="aref">' + (S.busy ? 'Refreshing…' : S.net ? 'Refresh' : 'Offline') + '</button>';
   $('aref').onclick = () => refresh(true);
 }
-function go(tab) { S.tab = tab; S.cur = null; window.scrollTo(0, 0); redraw(); }
+function go(tab) { S.tab = tab; if (tab !== 'stock') S.cfor = ''; S.cur = null; window.scrollTo(0, 0); redraw(); }
 function redraw() {
   if (!S.sess) return; const t = S.tab || tabs()[0];
   if (S.cur && S.cur.k === 'party') return party(S.cur.c, true);
@@ -222,7 +223,7 @@ function redraw() {
   ({ today: today, parties: parties, order: order, stock: stock, rs: rsTab })[t]();
 }
 function page(title, sub, body, extra, left) {
-  app().innerHTML = topBar(title, sub, left) + '<div class="wrap"><div class="asof" id="asof"></div>' + body + '</div>' + (extra || '') + nav();
+  app().classList.remove('wide'); app().innerHTML = topBar(title, sub, left) + '<div class="wrap"><div class="asof" id="asof"></div>' + body + '</div>' + (extra || '') + nav();
   wireShell(); asOf();
 }
 function loading() { return S.D ? '' : '<div class="skel b"></div><div class="skel" style="width:70%"></div><div class="skel b"></div><p class="mut sm">' + (S.net ? 'Bringing your data onto this phone…' : 'No internet. Your data comes the first time the phone is online.') + '</p>'; }
@@ -250,7 +251,7 @@ function signIn(msg) {
 async function signOut(expired) {
   if (!expired) { if (S.ob.length && !(await ask('Still waiting to send', S.ob.length + ' item(s) have not gone yet. Sign out anyway? They stay on this phone and go after the next sign-in.', 'Sign out', 'Stay'))) return;
     post('api_sapSignOut', [S.sess.token, S.sess.dev]).catch(() => {}); }
-  S.sess = null; S.D = null; S.K = null; await DB.del('kv', 'sess'); signIn(expired ? 'Please sign in again.' : '');
+  S.sess = null; S.D = null; S.K = null; S.C = null; S.cp = []; S.cf = null; S.cfor = ''; await DB.del('kv', 'sess'); DB.del('kv', 'C').catch(() => {}); DB.del('kv', 'cpick').catch(() => {}); signIn(expired ? 'Please sign in again.' : '');
 }
 function moreMenu() {
   const u = S.sess.user, Z = (S.D && S.D.zones) || [];
@@ -458,7 +459,7 @@ async function party(code, noFetch) {
       (fcOf(p).length ? '<div class="band sm"><b>' + rs(sum(fcOf(p).map(y => y[2]))) + ' collected, not yet in Pratham</b> · ' + fcOf(p).map(y => esc(y[1]) + ' ' + rs(y[2]) + ' ' + dm(y[0]) + (y[3] ? ' (on this phone)' : '')).join(' · ') + '</div>' : '') +
       '<div class="big2"><button type="button" class="btn" id="yo">' + ico('order') + 'Take order</button><button type="button" class="btn ghost" id="yv">' + ico('shop') + 'Record visit</button></div>' +
       (nd ? '<div class="band sm"><b>' + rs(nd[0]) + ' more this year = ' + nd[1] + '% turnover discount</b>' + (nd[3] ? ' · group ' + esc(nd[3]) : '') + '</div>' : '') +
-      '<div class="gr3">' + ab('yc', 'money', 'Collect payment') + ab('ys', 'stmt', 'Send statement') + (nd ? ab('yt', 'up', 'Send nudge') : '') + (rtOn() ? ab('yr', 'ret', 'Ask for a return') : '') + (u.follow ? ab('yn', 'note', 'Note / promise') : '') + '</div>' +
+      '<div class="gr3">' + ab('yc', 'money', 'Collect payment') + ab('ys', 'stmt', 'Send statement') + (nd ? ab('yt', 'up', 'Send nudge') : '') + ab('yk', 'stock', 'Share designs') + (rtOn() ? ab('yr', 'ret', 'Ask for a return') : '') + (u.follow ? ab('yn', 'note', 'Note / promise') : '') + '</div>' +
       (rtOn() ? (h => h ? '<div class="sh">' + h + '</div>' : '')(rtRows(rtMine().filter(q => q[2] === p[0]), 'Returns asked', p[0])) : '') +
       (p[8] ? '<div class="band sm">Last visit ' + dm(p[8][0]) + (p[8][2] ? ' · ' + esc(p[8][2]) : '') + '</div>' : '') +
       '<div class="sh"><div class="sec"><h3>Unpaid bills<small>' + (x ? x.open.length : bills.length) + '</small></h3></div>' + (bills.length ? '<table class="t"><thead><tr><th>Bill</th><th>Date</th><th class="n">Balance</th><th class="n">Days</th></tr></thead><tbody>' +
@@ -466,7 +467,7 @@ async function party(code, noFetch) {
       (x && x.months && x.months.length ? '<div class="sh"><div class="sec"><h3>Sale this year<small>v last year</small></h3></div><table class="t"><tbody>' + x.months.map(m => '<tr><td>' + esc(m[0]) + '</td><td class="n">' + rs(m[1]) + '</td><td class="n mut">' + rs(m[2]) + '</td></tr>').join('') + '</tbody></table></div>' : '') +
       (x ? '' : '<p class="xs mut" style="margin-top:10px">' + (S.net ? 'Bringing the full party sheet…' : 'Full party sheet when online.') + '</p>'),
       '', '<button type="button" class="lnk" id="yb" aria-label="Back">' + ico('back') + '</button>');
-    $('yb').onclick = () => go(from); $('yo').onclick = () => startOrder(p[0]); $('yv').onclick = () => visitBox(p); $('yc').onclick = () => collectBox(p); if ($('yr')) $('yr').onclick = () => returnBox(p); if ($('yn')) $('yn').onclick = () => noteBox(p); $('ys').onclick = () => sendStmt(p[0]); if ($('yt')) $('yt').onclick = () => nudgeBox(p);
+    $('yk').onclick = () => { S.cfor = p[0]; S.stv = ''; go('stock'); }; $('yb').onclick = () => go(from); $('yo').onclick = () => startOrder(p[0]); $('yv').onclick = () => visitBox(p); $('yc').onclick = () => collectBox(p); if ($('yr')) $('yr').onclick = () => returnBox(p); if ($('yn')) $('yn').onclick = () => noteBox(p); $('ys').onclick = () => sendStmt(p[0]); if ($('yt')) $('yt').onclick = () => nudgeBox(p);
   };
   const kx = 'pty' + code, have = await DB.get('kv', kx).catch(() => null); draw(have); if (noFetch) return; window.scrollTo(0, 0);
   try { const x = await call('api_sapParty', code); keep(kx, x); if ($('yb') && S.cur && S.cur.c === code) draw(x); } catch (e) { if (e.srv && $('yb')) toast(e.message); }
@@ -631,14 +632,15 @@ function stockList(R, n, inOrder) {
       '<div class="r"><b>' + rs(r[5]) + '</b><span class="xs mut">' + fmt(sum(r[10])) + ' in stock</span></div></button>'; }).join('');
 }
 function stockFilter() {
-  const q = (S.sq || '').toUpperCase(), c = S.sf;
-  return K().filter(r => (!c || (c === '★' ? r[8] : r[1] === c)) && (!q || (r[0] + ' ' + r[2] + ' ' + r[3] + ' ' + r[4] + ' ' + r[7]).toUpperCase().includes(q)))
+  const q = (S.sq || '').toUpperCase(), c = S.sf, pk = c === '✓' && S.ord && S.ord.pk;   // ✓ = picked in the catalogue for this order
+  return (pk ? pk.map(des).filter(Boolean) : K()).filter(r => (!c || pk || (c === '★' ? r[8] : r[1] === c)) && (!q || (r[0] + ' ' + r[2] + ' ' + r[3] + ' ' + r[4] + ' ' + r[7]).toUpperCase().includes(q)))
     .sort((a, b) => String(a[1]).localeCompare(String(b[1])) || String(a[7] || a[0]).localeCompare(String(b[7] || b[0])) || String(a[0]).localeCompare(String(b[0])));   // a family's colours sit together
 }
 function stockBody(inOrder) {
+  if (S.sf === '✓' && !(inOrder && S.ord && S.ord.pk)) S.sf = '';
   const cats = [...new Set(K().map(r => r[1]))].filter(Boolean).sort();
   return '<input class="in" id="sq" placeholder="Design no., product, fit, pattern" autocomplete="off" value="' + esc(S.sq || '') + '" style="margin-bottom:8px">' +
-    '<div class="chips"><button type="button" class="chip" data-c="" aria-pressed="' + !S.sf + '">All</button><button type="button" class="chip" data-c="★" aria-pressed="' + (S.sf === '★') + '">Core</button>' +
+    '<div class="chips">' + (inOrder && S.ord && S.ord.pk ? '<button type="button" class="chip" data-c="✓" aria-pressed="' + (S.sf === '✓') + '">From the catalogue · ' + S.ord.pk.length + '</button>' : '') + '<button type="button" class="chip" data-c="" aria-pressed="' + !S.sf + '">All</button><button type="button" class="chip" data-c="★" aria-pressed="' + (S.sf === '★') + '">Core</button>' +
     cats.map(c => '<button type="button" class="chip" data-c="' + esc(c) + '" aria-pressed="' + (S.sf === c) + '">' + esc(c) + '</button>').join('') + '</div><div class="sh" id="sl"></div>';
 }
 function wireStock(inOrder, redo) {
@@ -651,9 +653,10 @@ function wireStock(inOrder, redo) {
   $('sq').oninput = e => { S.sq = e.target.value; const pos = e.target.selectionStart; redo(); const i = $('sq'); i.focus(); i.setSelectionRange(pos, pos); };
   document.querySelectorAll('[data-c]').forEach(b => b.onclick = () => { S.sf = b.dataset.c; redo(); });
 }
-function stock() {
-  page('Stock', 'Fresh stock with photos', stockBody(false));
-  wireStock(false, stock);
+function stock() {   // opens on the catalogue (cat.js); the full fresh list is one tap away
+  if (S.stv !== 'all' || !(S.sess.user.zone || S.sess.user.owner)) return catalogue();
+  page('Stock', 'Fresh stock with photos', '<div class="seg" role="group" aria-label="Stock"><button type="button" class="sgb" id="scg">Catalogue</button><button type="button" class="sgb" aria-pressed="true">All fresh stock</button></div>' + stockBody(false));
+  $('scg').onclick = () => { S.stv = ''; go('stock'); }; wireStock(false, stock);
 }
 function designBox(d, inOrder) {
   const r = des(d); if (!r) return; S.modalOpen = true;
