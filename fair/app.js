@@ -2,7 +2,7 @@
    Everything the phone needs is kept in its own store (IndexedDB): the fair stock, parties, last fair orders, targets, photos,
    the order being taken (saved on every tap) and the orders waiting to send (outbox). The server is the Regency app (Fap.js). */
 'use strict';
-const VER = '2026-12-29a';
+const VER = '2026-12-29b';
 const Q = new URLSearchParams(location.search);
 const API = Q.get('api') || 'https://script.google.com/macros/s/AKfycbwoCvLVjMpwo2BGd6uI_JyBPwTSpCSXsK3ePJZ4EWqN51uE-QhdabSFTRNRWLPjGd0Jbw/exec';
 const TEST = Q.has('test');   // short timers for the checks before go-live
@@ -601,9 +601,9 @@ function ofcStock(box) {
       '<button type="button" class="lnk xs" data-rm="' + esc(w.d) + '" aria-label="Remove ' + esc(w.d) + '">✕</button></div>').join('') || '<p class="mut sm">No designs.</p>') + (L.length > 300 ? '<p class="xs mut">First 300 shown: type to find.</p>' : '') + '</div>';
   $('oq').oninput = e => { S.ofcQ = e.target.value; clearTimeout(S.oqT); S.oqT = setTimeout(() => { ofcStock(box); const i = $('oq'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }, 250); };
   box.querySelectorAll('[data-f]').forEach(b => b.onclick = () => { S.ofcF = b.dataset.f; ofcStock(box); });
-  box.querySelectorAll('[data-xn]').forEach(i => i.onchange = () => {   // the same pieces on every colour of the family (owner 15 Dec: a family is one unit)
-    const v = Math.max(0, Math.floor(Number(i.value) || 0)), fam = (S.ofc.fam || {})[i.dataset.xn], L = fam ? Object.values(W).filter(w => S.ofc.fam[w.d] === fam) : [W[i.dataset.xn]];
-    L.forEach(w => { w.xn = v; w.extra = v > 0 || w.core; }); S.Wdirty = true; if (L.length > 1) toast('Extra ' + v + ' pcs on ' + L.length + ' colours of the family'); ofcStock(box); });
+  box.querySelectorAll('[data-xn]').forEach(i => i.onchange = () => {   // each colour has its own extra pieces (owner 29 Dec); no redraw, so the next box keeps the cursor
+    const w = W[i.dataset.xn]; w.xn = Math.max(0, Math.floor(Number(i.value) || 0)); w.extra = w.xn > 0 || w.core; i.value = w.xn || ''; i.placeholder = w.extra ? 'no limit' : '0';
+    if (!S.Wdirty) { S.Wdirty = true; const bd = box.querySelector('.band'); if (bd) bd.insertAdjacentHTML('beforeend', ' · <span class="warn">changes not saved</span>'); } });
   box.querySelectorAll('[data-rm]').forEach(b => b.onclick = () => { if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Remove?'; return; } delete W[b.dataset.rm]; S.Wdirty = true; ofcStock(box); });
   $('osave').onclick = () => ofcSave(box);
 }
