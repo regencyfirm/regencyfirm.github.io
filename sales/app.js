@@ -2,7 +2,7 @@
    Everything it shows is kept in the phone's own store (IndexedDB) and drawn from there first; the server (Sap.js in the Regency app)
    is asked in the background. Orders, visits, payment notes, papers (drop.js) and money collected at the shop go into an outbox and are sent when the signal is back. */
 'use strict';
-const VER = '2026-12-30z';
+const VER = '2026-12-31a';
 const Q = new URLSearchParams(location.search);
 const API = Q.get('api') || 'https://script.google.com/macros/s/AKfycbwoCvLVjMpwo2BGd6uI_JyBPwTSpCSXsK3ePJZ4EWqN51uE-QhdabSFTRNRWLPjGd0Jbw/exec';
 const TEST = Q.has('test');
@@ -663,10 +663,11 @@ async function flush() {
 }
 
 /* ---------------------------------------------------------------- photos (kept on the phone after the first look) */
+const thNo = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 75 100'%3E%3Crect width='75' height='100' fill='%23eef0f6'/%3E%3Ctext x='37.5' y='47' text-anchor='middle' font-family='Montserrat,Arial,sans-serif' font-size='13' font-weight='600' fill='%235a6072'%3EPhoto%3Ctspan x='37.5' dy='16'%3Eto come%3C/tspan%3E%3C/text%3E%3C/svg%3E";   // no photo of the garment a customer may see
 const thQ = new Set(); let thBusy = false;
 async function photos(root) {
   const imgs = [...(root || document).querySelectorAll('img[data-ph]')]; if (!imgs.length) return;
-  for (const im of imgs) { const id = im.dataset.ph; const src = S.th[id] || (S.th[id] = await DB.get('thumbs', id).catch(() => null)); if (src) im.src = src; else thQ.add(id); }
+  for (const im of imgs) { const id = im.dataset.ph; if (!id) { im.src = thNo; im.alt = 'Photo to come'; continue; } const src = S.th[id] || (S.th[id] = await DB.get('thumbs', id).catch(() => null)); if (src) im.src = src; else thQ.add(id); }
   if (!thQ.size || thBusy || !S.net) return; thBusy = true;
   try { while (thQ.size) { const part = [...thQ].slice(0, 24); part.forEach(i => thQ.delete(i)); const r = await call('api_sapThumbs', part).catch(() => ({}));
     for (const k of Object.keys(r || {})) { S.th[k] = r[k]; DB.put('thumbs', k, r[k]).catch(() => {}); document.querySelectorAll('img[data-ph="' + k + '"]').forEach(im => { im.src = r[k]; }); } } } finally { thBusy = false; }
@@ -773,7 +774,7 @@ function review() {
   const o = S.ord, hasDp = o.lines.every(l => l.dp > 0), bill = hasDp ? sum(o.lines.map(l => l.dp * sum(l.sz))) * (1 - (o.di || 0) / 100) : 0;
   const szT = l => { const r = des(l.d) || [l.d, '', '', '', l.f]; return l.sz.map((v, i) => v ? szName(r, i) + '×' + v : '').filter(Boolean).join('  '); };
   S.cur = { k: 'review' };
-  page('Review order', o.party, '<div class="sh">' + o.lines.map((l, k) => '<div class="row"><img class="ph" data-ph="' + esc(l.ph || '') + '" alt=""><div class="m"><b>' + esc(l.d) + '</b><span class="xs mut">' + esc(l.f) + ' · ' + szT(l) + '</span></div><div class="r"><b>' + sum(l.sz) + ' pcs</b><button type="button" class="lnk xs" data-e="' + k + '" style="min-height:44px">Change</button></div></div>').join('') + '</div>' +
+  page('Review order', o.party, '<div class="sh">' + o.lines.map((l, k) => '<div class="row"><img class="ph" data-ph="' + esc((des(l.d) || [])[6] || '') + '" alt=""><div class="m"><b>' + esc(l.d) + '</b><span class="xs mut">' + esc(l.f) + ' · ' + szT(l) + '</span></div><div class="r"><b>' + sum(l.sz) + ' pcs</b><button type="button" class="lnk xs" data-e="' + k + '" style="min-height:44px">Change</button></div></div>').join('') + '</div>' +
     '<div class="sh"><div class="due"><b>' + fmt(ordPcs(o)) + ' pcs</b><span>' + o.lines.length + (o.lines.length === 1 ? ' design' : ' designs') + '</span></div><div class="tri two"><div><small>MRP value</small><b>' + rs(ordMrp(o)) + '</b></div><div><small>Bill value' + (o.di ? ' (less ' + o.di + '%)' : '') + '</small><b>' + (hasDp ? rs(bill) : '–') + '</b>' + (hasDp ? '' : '<small>when dealer prices are in</small>') + '</div></div></div>' +
     '<label class="sm mut" for="onote">Note for Rahul (optional)</label><textarea class="in" id="onote" style="margin-top:4px;min-height:52px">' + esc(o.note || '') + '</textarea>' +
     '<button type="button" class="btn" id="osave" style="margin-top:12px">Send order</button>',
