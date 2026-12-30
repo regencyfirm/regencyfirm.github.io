@@ -2,7 +2,7 @@
    Everything it shows is kept in the phone's own store (IndexedDB) and drawn from there first; the server (Sap.js in the Regency app)
    is asked in the background. Orders, visits, payment notes, papers (drop.js) and money collected at the shop go into an outbox and are sent when the signal is back. */
 'use strict';
-const VER = '2026-12-30t';
+const VER = '2026-12-30u';
 const Q = new URLSearchParams(location.search);
 const API = Q.get('api') || 'https://script.google.com/macros/s/AKfycbwoCvLVjMpwo2BGd6uI_JyBPwTSpCSXsK3ePJZ4EWqN51uE-QhdabSFTRNRWLPjGd0Jbw/exec';
 const TEST = Q.has('test');
@@ -205,7 +205,7 @@ async function refresh(force) {
     if (S.zone !== z) { keep('D' + z, D); more = true; return; }   // he switched while it was loading: this copy is kept for that zone, the new one is asked for
     planKeep(S.D, D); S.D = D; S.sess.user = D.user; keep('sess', S.sess); bump();
     if (D.user.zone || D.user.owner) { const k = await call('api_sapStock').catch(() => null); if (k && k.rows) { S.K = k; keep('K', k); } }
-    trvFetch(); S.cerr = ''; await catFetch();
+    trvFetch(); S.cerr = ''; await catFetch(); ofrFresh();
     if (!S.modalOpen && !document.querySelector('.cmd')) redraw();
   } catch (e) { if (e.srv && S.zone && /not one of yours/i.test(e.message)) { S.zone = 0; keep('zone', 0); more = true; } else if (e.srv) toast(e.message); } finally { S.busy = false; asOf(); if (more && S.sess) refresh(true); }
   return u;
@@ -222,6 +222,7 @@ function redraw() {
   if (S.cur && S.cur.k === 'party') return party(S.cur.c, true);
   if (S.cur && S.cur.k === 'review' && S.ord) return review();
   if (S.cur && S.cur.k === 'trv') return trvPage();
+  if (S.cur && S.cur.k === 'ofr') return ofrPage();   // owner 30 Dec (offer.js)
   ({ today: today, parties: parties, order: order, stock: stock, rs: rsTab })[t]();
 }
 function page(title, sub, body, extra, left) {
@@ -297,11 +298,11 @@ function today() {
     '<div class="sh tgt">' + tg('Sale', fmt(m.b), m.t ? 'of ' + fmt(m.t) + ' pcs' : 'pcs this month', pct(m.b, m.t), 'Ordered this month ' + fmt(m.o) + ' pcs' + (m.t ? ' · ' + pct(m.o, m.t) + '%' : '')) +
       tg('Collected', rs(m.c), m.ct ? 'of ' + rs(m.ct) : 'this month', pct(m.c, m.ct), [m.ct && m.cs ? 'Target suggested by the app' : '', m.cf ? '+ ' + rs(m.cf) + ' not yet in Pratham' : ''].filter(Boolean).join(' · ')) + '</div>' +   // owner 27 Dec: slim target strip first (month target v sale); collection target (Ctg.js)
     '<div class="big2"><button type="button" class="btn" id="tno">' + ico('order') + 'New order</button><button type="button" class="btn ghost" id="tnv">' + ico('shop') + 'Visit</button></div>' + drBtn() +   // owner 29 Dec: any paper from the road (drop.js)
-    '<div class="seg" role="group" aria-label="Today">' + seg('v', plan ? 'Visits today' : 'Visits to make', plan ? vDone + ' / ' + plan.length : sug.length) + seg('d', 'Due this week', W ? W.length : '–') + seg('p', brk.length ? 'Promised · ' + brk.length + ' broken' : 'Promised today', pr.length, brk.length) + '</div>' + list +
+    '<div class="seg" role="group" aria-label="Today">' + seg('v', plan ? 'Visits today' : 'Visits to make', plan ? vDone + ' / ' + plan.length : sug.length) + seg('d', 'Due this week', W ? W.length : '–') + seg('p', brk.length ? 'Promised · ' + brk.length + ' broken' : 'Promised today', pr.length, brk.length) + '</div>' + list + ofrLine() +
     fold('o90', 'Bills over 90 days', o90.length + (o90.length === 1 ? ' party' : ' parties'), o90.length ? o90.slice(0, 15).map(p => prow(p, dueR(p))).join('') + (o90.length > 15 ? '<button type="button" class="more" id="t90">All ' + o90.length + ' in Parties ›</button>' : '') : '', o90.length) +
     trvLine() + dropToday() + fcToday(L) + rtToday(t) + fold('ord', 'My orders', ordN || 'none', ordersList(), 0);
   page('Today', (s.name || u.name) + (zoneWord() ? ' · ' + zoneWord() : ''), body);
-  wireZones(); wireRows(); wirePlan(); wireDue(); wireFold(); wireDrop(); trvWire(); if ($('t90')) $('t90').onclick = () => { S.pf = 'o90'; go('parties'); };
+  wireZones(); wireRows(); wirePlan(); wireDue(); wireFold(); wireDrop(); trvWire(); ofrWire(); if ($('t90')) $('t90').onclick = () => { S.pf = 'o90'; go('parties'); };
   document.querySelectorAll('[data-tt]').forEach(b => b.onclick = () => { S.tt = b.dataset.tt; const y = window.scrollY; today(); window.scrollTo(0, y); });
   $('tno').onclick = () => go('order'); $('tnv').onclick = visitPick;
 }

@@ -3,11 +3,11 @@
    the order being taken (saved on every tap) and the orders waiting to send (outbox). Booking itself is in book.js. The server is the
    Regency app (Fap.js, Fr5.js). */
 'use strict';
-const VER = '2026-12-29f';
+const VER = '2026-12-30a';
 const Q = new URLSearchParams(location.search);
 const API = Q.get('api') || 'https://script.google.com/macros/s/AKfycbwoCvLVjMpwo2BGd6uI_JyBPwTSpCSXsK3ePJZ4EWqN51uE-QhdabSFTRNRWLPjGd0Jbw/exec';
 const TEST = Q.has('test');   // short timers for the checks before go-live
-const T = TEST ? { bal: 1500, draft: 1500, out: 900 } : { bal: 15000, draft: 30000, out: 8000 };
+const T = TEST ? { bal: 1500, draft: 1500, out: 900, again: 900 } : { bal: 15000, draft: 30000, out: 8000, again: 60000 };
 const SZ = ['S', 'M', 'L', 'XL', '2XL', '3XL', '4XL', '5XL', '6XL'], WZ = ['28', '30', '32', '34', '36', '38', '40', '42', '44'];
 const MARK = { '': 'Stock', EXTRA: 'Extra booking', 'EXTRA CORE': 'Extra booking (core)', BO: 'Back-order', 'AS ORDER': 'As order' };
 const $ = id => document.getElementById(id);
@@ -320,9 +320,10 @@ async function flush() {
   try {
     for (const it of S.ob.slice()) {
       if (!S.ob.includes(it)) continue;   // a newer version took its place meanwhile
+      if (it.err && Date.now() - (it.tried || 0) < T.again) continue;   // refused a moment ago: once a minute, not every 8 seconds
       let r; try { r = await call('api_fapSave', it.fair, it.o, status()); } catch (e) { if (!e.srv) break; r = { error: e.message }; }
       const h = S.hist.find(x => x.pid === it.pid), cur = S.ob.find(x => x.pid === it.pid);
-      if (r && r.error && !r.locked) { if (h) h.err = r.error; it.err = r.error; if (cur === it) await DB.put('outbox', it.pid, it); continue; }
+      if (r && r.error && !r.locked) { if (h) h.err = r.error; it.err = r.error; it.tried = Date.now(); if (cur === it) await DB.put('outbox', it.pid, it); continue; }
       if (cur !== it) { if (cur) { cur.was = r.locked || r.conflict ? cur.was : newOf(it); await DB.put('outbox', cur.pid, cur); } if (h && r.no) h.no = r.no; continue; }   // changed or cancelled while it was being sent: the newer one goes next
       S.ob = S.ob.filter(x => x !== it);   // all of this in one go, no waiting in between: a change made this very moment must not be mixed with the older answer
       if (h) { h.no = r.no || h.no; h.wait = 0; delete h.err; }
