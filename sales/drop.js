@@ -3,9 +3,9 @@
    (phone id + fingerprint of the photo). The server (Sdr.js) reads it and files it; here only a plain word comes back: 'Cheque photo', or
    'With the office'. A cheque or a return paper then asks whose it is (one tap); a return paper offers the return request that is here already. */
 'use strict';
-document.head.insertAdjacentHTML('beforeend', '<style>.drl{display:flex;align-items:center;gap:6px;min-height:44px;margin:-6px 0 6px;padding:0 2px}.drp{display:flex;gap:10px;overflow-x:auto;padding:10px 0 4px}.drg{position:relative;flex:none}.drg img{width:104px;height:138px;object-fit:cover;border-radius:12px;background:var(--band);display:block}.drg .lnk{position:absolute;top:2px;right:2px;background:rgba(255,255,255,.9);border-radius:999px;color:var(--ink)}.drk{flex-wrap:wrap}</style>');
+document.head.insertAdjacentHTML('beforeend', '<style>.drl{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:44px;padding:0 4px;font-size:12px;font-weight:600;line-height:1.2}.drl span{max-width:72px}.drp{display:flex;gap:10px;overflow-x:auto;padding:10px 0 4px}.drg{position:relative;flex:none}.drg img{width:104px;height:138px;object-fit:cover;border-radius:12px;background:var(--band);display:block}.drg .lnk{position:absolute;top:2px;right:2px;background:rgba(255,255,255,.9);border-radius:999px;color:var(--ink)}.drk{flex-wrap:wrap}</style>');
 const DR_K = [['chq', 'Cheque'], ['ret', 'Return paper'], ['shop', 'Shop agreement']], DR_MAX = 15e6;
-const drBtn = () => '<button type="button" class="lnk drl" id="tdr">' + ico('drop') + 'Drop here · any paper</button>';
+const drBtn = () => '<button type="button" class="lnk drl" id="tdr">' + ico('drop') + '<span>Drop here</span></button>';
 const drKeep = () => keep('dr', S.dr);
 /* ---- the photo: 1,800 px, sharp enough to read, light enough to send */
 const drLoad = src => new Promise((ok, no) => { const im = new Image(); im.onload = () => ok(im); im.onerror = () => no(new Error('This photo could not be opened.')); im.src = src; });
