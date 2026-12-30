@@ -3,7 +3,7 @@
    the order being taken (saved on every tap) and the orders waiting to send (outbox). Booking itself is in book.js. The server is the
    Regency app (Fap.js, Fr5.js). */
 'use strict';
-const VER = '2026-12-30a';
+const VER = '2026-12-30c';
 const Q = new URLSearchParams(location.search);
 const API = Q.get('api') || 'https://script.google.com/macros/s/AKfycbwoCvLVjMpwo2BGd6uI_JyBPwTSpCSXsK3ePJZ4EWqN51uE-QhdabSFTRNRWLPjGd0Jbw/exec';
 const TEST = Q.has('test');   // short timers for the checks before go-live
@@ -219,7 +219,7 @@ function signIn(msg) {
       const r = await post('api_fapSignIn', [$('sid').value.trim(), $('spin').value.trim()]);
       if (!r || r.error) throw new Error((r && r.error) || 'Sign-in failed.');
       if (r.must) return newPin($('sid').value.trim(), $('spin').value.trim(), r.token, r.pl || 6);
-      S.sess = { token: r.token, dev: r.dev, user: r.user }; await DB.put('kv', 'sess', S.sess); prLand(); if (!S.F) loadFair();
+      S.sess = { token: r.token, dev: r.dev, user: r.user }; await DB.put('kv', 'sess', S.sess); await ordMine(); prLand(); if (!S.F) loadFair();
     } catch (e) { $('serr').textContent = S.net ? e.message : 'No internet. Sign in needs the internet once.'; b.disabled = false; b.textContent = 'Sign in'; }
   };
   $('sgo').onclick = go; $('spin').onkeydown = e => { if (e.key === 'Enter') go(); };
@@ -235,13 +235,18 @@ function newPin(id, old, token, pl) {   // owner 29 Dec: the PIN Mahesh gave wor
     b.disabled = true; b.textContent = 'Saving…'; e.textContent = '';
     try { const r = await post('api_setPin', [token, old, a]); if (!r || r.error) throw new Error((r && r.error) || 'Not saved.');
       const s = await post('api_fapSignIn', [id, a]); if (!s || s.error || s.must) throw new Error((s && s.error) || 'Sign in again.');
-      S.sess = { token: s.token, dev: s.dev, user: s.user }; await DB.put('kv', 'sess', S.sess); prLand(); if (!S.F) loadFair(); toast('Your PIN is saved');
+      S.sess = { token: s.token, dev: s.dev, user: s.user }; await DB.put('kv', 'sess', S.sess); await ordMine(); prLand(); if (!S.F) loadFair(); toast('Your PIN is saved');
     } catch (er) { e.textContent = er.message; b.disabled = false; b.textContent = 'Save my PIN and sign in'; } };
 }
+async function ordMine() {   // shared phone (owner 30 Dec): an order left half taken waits for the person who was taking it
+  const me = S.sess.user.id, o = S.ord; if (o && o.uid && o.uid !== me) { await DB.put('kv', 'ord_' + o.uid, o).catch(() => {}); S.ord = null; await DB.del('kv', 'ord').catch(() => {}); }
+  if (S.ord) return; const k = await DB.get('kv', 'ord_' + me).catch(() => null); if (!k) return; S.ord = k; await DB.put('kv', 'ord', k).catch(() => {}); await DB.del('kv', 'ord_' + me).catch(() => {});
+}
 async function signOut(expired) {
-  if (!expired) { if (S.ob.length && !(await ask('Orders still waiting', S.ob.length + ' order(s) have not gone yet. Sign out anyway? They stay on this phone and go after the next sign-in.', 'Sign out', 'Stay'))) return;
+  if (!expired) { if (S.ob.length && !(await ask('Orders still waiting', S.ob.length + ' order(s) have not gone yet. Sign out anyway? They stay on this phone in your name and go when anyone signs in here.', 'Sign out', 'Stay'))) return;
     post('api_fapSignOut', [S.sess.token, S.sess.dev]).catch(() => {}); }
-  prLeave(); if (!expired) { PR.ord = null; DB.del('kv', 'pord').catch(() => {}); } S.sess = null; await DB.del('kv', 'sess'); signIn(expired ? 'Please sign in again.' : '');
+  prLeave(); if (!expired) { PR.ord = null; DB.del('kv', 'pord').catch(() => {}); } if (S.ord && S.sess && !S.ord.uid) { S.ord.uid = S.sess.user.id; await DB.put('kv', 'ord', S.ord).catch(() => {}); }
+  S.sess = null; await DB.del('kv', 'sess'); signIn(expired ? 'Please sign in again.' : '');
 }
 
 /* ---------------------------------------------------------------- home */
@@ -321,7 +326,8 @@ async function flush() {
     for (const it of S.ob.slice()) {
       if (!S.ob.includes(it)) continue;   // a newer version took its place meanwhile
       if (it.err && Date.now() - (it.tried || 0) < T.again) continue;   // refused a moment ago: once a minute, not every 8 seconds
-      let r; try { r = await call('api_fapSave', it.fair, it.o, status()); } catch (e) { if (!e.srv) break; r = { error: e.message }; }
+      const his = it.uid && it.uid !== S.sess.user.id; if (his && !it.mk) continue;   // another person's, without his mark: it waits for him
+      let r; try { r = await call('api_fapSave', it.fair, his ? Object.assign({ mk: it.mk }, it.o) : it.o, status()); } catch (e) { if (!e.srv) break; r = { error: e.message }; }
       const h = S.hist.find(x => x.pid === it.pid), cur = S.ob.find(x => x.pid === it.pid);
       if (r && r.error && !r.locked) { if (h) h.err = r.error; it.err = r.error; it.tried = Date.now(); if (cur === it) await DB.put('outbox', it.pid, it); continue; }
       if (cur !== it) { if (cur) { cur.was = r.locked || r.conflict ? cur.was : newOf(it); await DB.put('outbox', cur.pid, cur); } if (h && r.no) h.no = r.no; continue; }   // changed or cancelled while it was being sent: the newer one goes next

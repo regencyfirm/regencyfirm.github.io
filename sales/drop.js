@@ -82,13 +82,13 @@ async function dropRet(x) {   // the paper is filed; the return itself still nee
   if (await ask('Ask for this return?', 'The paper of ' + shortN(p) + ' is filed. The goods can come back only after Niraj says yes.', 'Ask for the return', 'Later')) { x.rt = ''; drKeep(); if (S.tab === 'today' && !S.cur) today(); returnBox(p); }
 }
 function dropToday() {   // Papers sent: those on this phone first, then the last 7 days
-  const lo = new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10), W = waiting('drop'), R = (S.dr || []).filter(x => x.d >= lo), open = R.filter(x => x.q || x.rt).length;
+  const lo = new Date(Date.now() + 198e5 - 7 * 864e5).toISOString().slice(0, 10), W = waiting('drop'), R = (S.dr || []).filter(x => x.d >= lo), open = R.filter(x => x.q || x.rt).length;
   if (!W.length && !R.length) return '';
   const row = (a, b, r) => '<div class="row"><div class="m"><b>' + esc(a) + '</b><span class="xs mut">' + esc(b) + '</span></div><div class="r">' + r + '</div></div>';
   return fold('dr', 'Papers sent', open ? open + ' to answer' : W.length + R.length, W.map(x => row(x.label, x.err || x.at, '<span class="tag ' + (x.err ? 'red' : 'amb') + '">' + (x.err ? 'Not sent' : 'On this phone') + '</span>')).join('') +
     R.map((x, i) => row(x.w || 'Paper', [x.p, x.at].filter(Boolean).join(' · '), x.q ? '<button type="button" class="vpk" data-dq="' + i + '">Whose?</button>' : x.rt ? '<button type="button" class="vpk" data-dr="' + i + '">Ask return</button>' : '<span class="tag ' + (x.tw || x.sort ? 'core' : 'grn') + '">' + (x.tw ? 'In already' : x.sort ? 'With the office' : 'Filed') + '</span>')).join(''), open);
 }
 function wireDrop() {
-  const lo = new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10), R = (S.dr || []).filter(x => x.d >= lo); if ($('tdr')) $('tdr').onclick = dropBox;
+  const lo = new Date(Date.now() + 198e5 - 7 * 864e5).toISOString().slice(0, 10), R = (S.dr || []).filter(x => x.d >= lo); if ($('tdr')) $('tdr').onclick = dropBox;
   document.querySelectorAll('[data-dq]').forEach(b => b.onclick = () => dropAsk(R[+b.dataset.dq])); document.querySelectorAll('[data-dr]').forEach(b => b.onclick = () => dropRet(R[+b.dataset.dr]));
 }

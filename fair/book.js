@@ -272,7 +272,8 @@ const pcsOf = L => sum((L || []).map(l => sum(l[2])));
 let saving = false;
 async function saveOrder() { if (saving || !S.ord) return; saving = true; try { await saveOrder1(); } finally { saving = false; } }   // two quick taps = one order
 async function putOut(h, item) {   // onto the phone first, then sent; a newer version of the same order takes the older one's place in the waiting list
-  const old = S.ob.find(x => x.pid === item.pid); if (old) item.was = old.was; item.at = new Date().toISOString(); let kept = true;
+  const old = S.ob.find(x => x.pid === item.pid); if (old) item.was = old.was; const o1 = old && old.uid ? old : { uid: S.sess.user.id, mk: S.sess.user.mk || '' }; item.uid = o1.uid; item.mk = o1.mk;   // whoever took it, also when somebody else changes it before it went
+  item.at = new Date().toISOString(); let kept = true;
   S.ob = S.ob.filter(x => x.pid !== item.pid).concat([item]); await DB.put('outbox', item.pid, item).catch(() => { kept = false; }); await DB.put('kv', 'hist', S.hist).catch(() => {}); return kept;
 }
 const nowTx = () => new Date().toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });

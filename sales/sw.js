@@ -1,6 +1,6 @@
 /* Regency Sales: keeps the app on the phone so it opens at once with or without internet.
    Change VER on every release: the phone picks up the new files the next time it opens the app. */
-const VER = 'sales-2026-12-30u';
+const VER = 'sales-2026-12-30v';
 const FILES = ['./', 'index.html', 'app.js', 'cat.js', 'drop.js', 'sug.js', 'offer.js', 'rs.js', 'trv.js', 'words.js', 'stmt.js', 'manifest.json', 'fonts/montserrat.woff2', 'fonts/newsreader.woff2',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-192-mask.png', 'icons/icon-512-mask.png', 'icons/apple-180.png', 'icons/pan-america.png'];
 

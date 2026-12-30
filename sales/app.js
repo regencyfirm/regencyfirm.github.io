@@ -2,7 +2,7 @@
    Everything it shows is kept in the phone's own store (IndexedDB) and drawn from there first; the server (Sap.js in the Regency app)
    is asked in the background. Orders, visits, payment notes, papers (drop.js) and money collected at the shop go into an outbox and are sent when the signal is back. */
 'use strict';
-const VER = '2026-12-30u';
+const VER = '2026-12-30v';
 const Q = new URLSearchParams(location.search);
 const API = Q.get('api') || 'https://script.google.com/macros/s/AKfycbwoCvLVjMpwo2BGd6uI_JyBPwTSpCSXsK3ePJZ4EWqN51uE-QhdabSFTRNRWLPjGd0Jbw/exec';
 const TEST = Q.has('test');
@@ -570,7 +570,7 @@ function rtRows(Q, title, code) {   // [id, asked at, code, party, pcs, status, 
   return (title ? '<div class="sec"><h3>' + esc(title) + '<small>' + (w.length + R.length) + '</small></h3></div>' : '') + w.concat(R).join('');
 }
 function rtToday(t) {   // open ones, and those decided in the last 7 days
-  if (!rtOn()) return ''; const lo = new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10);
+  if (!rtOn()) return ''; const lo = new Date(Date.now() + 198e5 - 7 * 864e5).toISOString().slice(0, 10);
   const h = rtRows(rtMine().filter(q => /^(Asked|Niraj OK|Approved)$/.test(q[5]) || String(q[1]).slice(0, 10) >= lo).slice(0, 12), ''); return fold('rt', 'My return requests', (h.match(/class="row"/g) || []).length, h, 0);
 }
 function returnBox(p) {
