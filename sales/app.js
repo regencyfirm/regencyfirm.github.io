@@ -2,7 +2,7 @@
    Everything it shows is kept in the phone's own store (IndexedDB) and drawn from there first; the server (Sap.js in the Regency app)
    is asked in the background. Orders, visits, payment notes, papers (drop.js) and money collected at the shop go into an outbox and are sent when the signal is back. */
 'use strict';
-const VER = '2026-12-31a';
+const VER = '2026-12-31b';
 const Q = new URLSearchParams(location.search);
 const API = Q.get('api') || 'https://script.google.com/macros/s/AKfycbwoCvLVjMpwo2BGd6uI_JyBPwTSpCSXsK3ePJZ4EWqN51uE-QhdabSFTRNRWLPjGd0Jbw/exec';
 const TEST = Q.has('test');
