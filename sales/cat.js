@@ -4,7 +4,7 @@
    Assorted stock shows only for core, in the box behind a photo (the salesman's own look). What is shared never has pieces or assorted in it.
    Loaded before app.js; uses its helpers when called. Server: api_sapCat, api_sapFash, api_sapCatPics (Sap.js). Suggestions: sug.js. */
 'use strict';
-document.head.insertAdjacentHTML('beforeend', '<style>' + [
+document.getElementById('css').insertAdjacentHTML('beforebegin', '<style>' + [
   '.cft{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:0 0 10px}.cfb{min-width:0;min-height:54px;background:#fff;border:1.5px solid transparent;border-radius:12px;padding:6px 8px;text-align:left;box-shadow:0 1px 2px rgba(18,18,18,.05)}.cfl{display:block;font-size:12px;color:var(--mut)}.cfv{display:block;font-size:14px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.cfb.on{border-color:var(--navy);background:#f1f0fb}.cfb.on .cfv{color:var(--navy)}',
   '.cln{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px;font-size:13px;color:var(--mut)}.cln .lnk{flex:none;font-size:13px}',
   '.cgh{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px}.cgt{font-family:Newsreader,Georgia,serif;font-size:18px;font-weight:600;min-width:0}.cgn{font-family:Montserrat,sans-serif;font-size:12px;color:var(--mut);font-weight:600;margin-left:6px}.cga{flex:none;min-height:44px;color:var(--navy);font-weight:700;font-size:13px;padding:0 4px}',

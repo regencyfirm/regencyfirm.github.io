@@ -15,7 +15,7 @@ const rsMine = it => /^rs/.test(it.kind) && (!it.x.u || !S.sess || it.x.u === S.
 const rsMonth = m => 'January February March April May June July August September October November December'.split(' ')[Number(m.slice(5)) - 1] + ' ' + m.slice(0, 4);
 const rsM3 = m => MON[Number(m.slice(5)) - 1];
 
-document.head.insertAdjacentHTML('beforeend', '<style>' + [
+document.getElementById('css').insertAdjacentHTML('beforebegin', '<style>' + [
   '.rsh{background:#fff;border-radius:18px;padding:16px 16px 14px;margin:0 0 12px;box-shadow:0 1px 2px rgba(18,18,18,.05)}.rsl{font-size:14px;color:var(--mut);display:flex;align-items:center;gap:8px}.rsv{display:block;font-size:34px;font-weight:700;letter-spacing:-.02em;line-height:1.15;margin:4px 0 2px;font-variant-numeric:tabular-nums}.rsv.att{font-size:26px}.rsh .btn{margin-top:12px}',
   '.rst{display:inline-block;border-radius:6px;padding:1px 7px;font-size:12px;font-weight:700;background:var(--ambg);color:var(--amb)}.rst.g{background:var(--grng);color:var(--grn)}.rst.r{background:#fdecec;color:var(--deep)}',
   '.rsd{display:grid;grid-template-columns:48px 1fr 48px;align-items:center;text-align:center;margin:-6px -8px 4px}.rsd button{min-height:48px;display:grid;place-items:center;color:var(--navy)}.rsd button[disabled]{opacity:.25}.rsd .ic{width:20px;height:20px}.rsd b{font-size:15px}.rsp .ic{transform:rotate(180deg)}',
@@ -157,7 +157,7 @@ function rsAsk(R, v) {
   const draw = () => {
     $('rsl').innerHTML = cats.map((c, i) => '<div class="rsc' + (on === i ? ' on' : '') + '"><button type="button" class="rsr" data-c="' + i + '" aria-expanded="' + (on === i) + '"><span class="rsm"><span class="rsn">' + esc(c) + '</span>' + (sub(c, i) ? '<span class="rss">' + sub(c, i) + '</span>' : '') + '</span><span class="rsx" id="rsq' + i + '" style="font-size:20px"></span>' + ico('go') + '</button>' +
       (on === i ? '<div class="rsg">' + d.z[i].map((q, j) => '<label>' + esc(rsz(c, j)) + '<input class="rsi" inputmode="numeric" pattern="[0-9]*" autocomplete="off" maxlength="4" data-j="' + j + '" value="' + (q || '') + '" placeholder="0"></label>').join('') + '</div>' + (base ? '' : '<input class="in" id="rsnt" maxlength="120" placeholder="Note (optional)" aria-label="Note" value="' + esc(d.n[i]) + '" style="margin-bottom:12px">') : '') + '</div>').join('');
-    document.querySelectorAll('[data-c]').forEach(b => b.onclick = () => { on = on === +b.dataset.c ? -1 : +b.dataset.c; draw(); });
+    app().querySelectorAll('[data-c]').forEach(b => b.onclick = () => { on = on === +b.dataset.c ? -1 : +b.dataset.c; draw(); });
     document.querySelectorAll('[data-j]').forEach(b => { b.oninput = () => { d.z[on][+b.dataset.j] = rsNum(b.value); tot(); rsDraft(d); }; b.onfocus = () => b.select(); });
     const nt = $('rsnt'); if (nt) nt.oninput = () => { d.n[on] = nt.value; rsDraft(d); }; tot();
   }; draw();

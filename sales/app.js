@@ -2,14 +2,14 @@
    Everything it shows is kept in the phone's own store (IndexedDB) and drawn from there first; the server (Sap.js in the Regency app)
    is asked in the background. Orders, visits, payment notes, papers (drop.js) and money collected at the shop go into an outbox and are sent when the signal is back. */
 'use strict';
-const VER = '2026-12-30w';
+const VER = '2026-12-30x';
 const Q = new URLSearchParams(location.search);
 const API = Q.get('api') || 'https://script.google.com/macros/s/AKfycbwoCvLVjMpwo2BGd6uI_JyBPwTSpCSXsK3ePJZ4EWqN51uE-QhdabSFTRNRWLPjGd0Jbw/exec';
 const TEST = Q.has('test');
 const T = TEST ? { out: 900, ref: 3000, again: 900 } : { out: 8000, ref: 600000, again: 60000 };   // outbox try; data refresh every 10 min while open
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const fmt = n => Math.round(Number(n) || 0).toLocaleString('en-IN');
+const fmt = n => { n = Math.round(Number(n) || 0); const s = String(Math.abs(n)); return (n < 0 ? '-' : '') + (s.length > 3 ? s.slice(0, -3).replace(/\B(?=(\d\d)+$)/g, ',') + ',' + s.slice(-3) : s); };   // 12,34,567 by hand: the phone's own maker takes a third of a second to wake up
 const rs = n => '₹' + fmt(n);
 const sum = a => (a || []).reduce((x, y) => x + (Number(y) || 0), 0);
 const z12 = () => [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
@@ -55,7 +55,7 @@ async function call(fn, ...a) {
 function setNet(on) { if (S.net !== on) { S.net = on; pill(); } }
 
 /* ---------------------------------------------------------------- look (white, navy for taps, red only for attention) */
-document.head.insertAdjacentHTML('beforeend', '<style>' + [
+$('css').insertAdjacentHTML('afterend', '<style>' + [
   '#app{padding-bottom:calc(72px + env(safe-area-inset-bottom))}',
   '.nav{position:fixed;left:0;right:0;bottom:0;z-index:30;background:#fff;border-top:1px solid var(--line);display:flex;justify-content:center;padding:4px 4px calc(4px + env(safe-area-inset-bottom))}',
   '.nav button{flex:1;max-width:120px;display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 2px;font-size:12px;font-weight:600;color:var(--mut);border-radius:10px}',
@@ -107,6 +107,11 @@ document.head.insertAdjacentHTML('beforeend', '<style>' + [
   '.gr3{display:grid;grid-template-columns:repeat(auto-fit,minmax(96px,1fr));gap:8px;margin:0 0 12px}.ab{background:#fff;border-radius:14px;min-height:68px;padding:9px 4px;font-size:13px;font-weight:600;color:var(--navy);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;box-shadow:0 1px 2px rgba(18,18,18,.05)}.ab:active,.row:active,.vpm:active{background:#f1f0fb}',
   '.nav button svg{padding:3px 14px;width:50px;height:28px;border-radius:999px}.nav button[aria-current=page] svg{background:#ecebf8;stroke-width:2}.nav button{gap:1px;padding:5px 2px;min-height:50px}',
   '.row .ph{width:62px;height:78px}.row .r b{font-variant-numeric:tabular-nums}.obar .btn{min-height:48px}',
+  /* calmer (owner 30 Dec, g13): Guide on the bar, one line for how fresh the data is, folds and actions in one sheet */
+  '.gdb{flex:none;font-size:13px;padding:8px 2px}.top{gap:6px}.top .t .lg{font-size:17px;line-height:1.1;white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}.asof{display:block;margin:-10px 0 0}.asof .lnk{display:flex;align-items:center;gap:6px;width:100%;color:var(--mut);font-weight:500;text-align:left;padding:0 2px}.asof .ic{width:15px;height:15px;margin:0;color:var(--navy)}',
+  '.tgt{padding:0}.tgt>summary{position:relative;list-style:none;cursor:pointer;padding:12px 38px 12px 14px;border-radius:16px}.tgt>summary::-webkit-details-marker{display:none}.tgt>summary>.ic{position:absolute;right:12px;top:calc(50% - 9px);width:18px;height:18px;color:var(--mut)}.tgt[open]>summary>.ic{transform:rotate(90deg)}.tgm{border-top:1px solid var(--line);padding:4px 14px 8px}.tgm p{margin:6px 0}@media (max-width:379px){.tgt>summary{padding:12px 30px 12px 12px}.tgt>summary>.ic{right:8px}.tgl{font-size:12px;gap:5px;white-space:nowrap}.tgl b{font-size:15px}}',
+  '.fg{background:#fff;border-radius:16px;overflow:hidden;box-shadow:0 1px 2px rgba(18,18,18,.05);margin:0 0 12px}.fg .fold{margin:0;border-radius:0;box-shadow:none;border-top:1px solid var(--line)}.fg>.fold:first-child,.fg>div:first-child>.fold:first-child{border-top:0}.fg>div:empty+.fold{border-top:0}.fg summary{border-radius:0}.fg h3{font-size:16px}',
+  '.gr3{background:#fff;border-radius:16px;gap:0;padding:4px;box-shadow:0 1px 2px rgba(18,18,18,.05)}.gr3 .ab{background:none;box-shadow:none}.tri.two{grid-template-columns:1fr 1fr}.lv{border-top:1px solid var(--line);padding:8px 0;margin:0}.mnr>.ic{color:var(--navy)}.mnr>.ic:last-child{width:16px;height:16px;color:var(--mut)}',
   '@media (prefers-reduced-motion:no-preference){.modal .box{animation:up .22s cubic-bezier(.16,1,.3,1)}@keyframes up{from{transform:translateY(28px)}}}',
 ].join('') + '</style>');
 
@@ -118,6 +123,7 @@ const GI = {   // drawn icons, one line weight
   dots: '<circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/>', back: '<path d="M15 5l-7 7 7 7"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>', go: '<path d="M9 5l7 7-7 7"/>', ok: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
   shop: '<path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>', cam: '<path d="M4 8h3.5L9 5.5h6L16.5 8H20v11H4z"/><circle cx="12" cy="13" r="3.3"/>',
   money: '<path d="M7 5h10M7 9h10M8 5c6 0 6 8 0 8l7 6"/>', stmt: '<path d="M6 3h9l3 3v15H6zM9 10h6M9 14h6M9 18h3"/>', up: '<path d="M4 17l6-6 4 4 6-8M15 7h5v5"/>', ret: '<path d="M8 5L4 9l4 4M4 9h10a5 5 0 0 1 0 10H9"/>', note: '<path d="M4 5h16v11H10l-5 4v-4H4z"/>',
+  ref: '<path d="M19 8a8 8 0 1 0 1 6M20 4v5h-5"/>', out: '<path d="M10 4H5v16h5M14 8l4 4-4 4M18 12H9"/>', book: '<path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3zM9 8h6M9 12h6"/>',
   drop: '<path d="M12 3v11M7.5 9.5L12 14l4.5-4.5"/><path d="M4 14v6h16v-6"/>', file: '<path d="M7 3h7l4 4v14H7zM14 3v4h4"/>'
 };
 const ico = k => '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">' + (GI[k] || IC[k]) + '</svg>';
@@ -125,7 +131,7 @@ const NAMES = { today: 'Today', parties: 'Parties', order: 'Order', stock: 'Stoc
 const app = () => $('app');
 function tabs() { const u = S.sess.user, t = []; if (u.zone || u.owner) t.push('today', 'parties', 'order', 'stock'); if (u.rs) t.push('rs'); if (canCat(u) && !t.includes('stock')) t.push('stock'); return t; }   // an RS manager gets the catalogue too
 function topBar(title, sub, left, right) {
-  return '<div class="top">' + (left || '<img class="logo" src="icons/icon-192.png" alt="">') + '<div class="t"><b>' + esc(title) + '</b>' + (sub ? '<small>' + esc(sub) + '</small>' : '') + '</div><span id="pill"></span>' + (right || '<button type="button" class="lnk" id="tmore" aria-label="More">' + ico('dots') + '</button>') + '</div>';
+  return '<div class="top">' + (left || '<img class="logo" src="icons/icon-192.png" alt="">') + '<div class="t"><b' + (String(title).length > 13 ? ' class="lg"' : '') + '>' + esc(title) + '</b>' + (sub ? '<small>' + esc(sub) + '</small>' : '') + '</div><span id="pill"></span><button type="button" class="lnk gdb" id="tgd">Guide</button>' + (right || '<button type="button" class="lnk" id="tmore" aria-label="More">' + ico('dots') + '</button>') + '</div>';
 }
 function nav() {
   const T = tabs(); if (T.length < 2) return '';
@@ -139,9 +145,17 @@ function wireShell() {
 function pill() {
   const el = $('pill'); if (!el) return; const n = S.ob.length;
   el.className = 'pill ' + (n ? 'wait' : 'ok');
-  if (!n && S.net && document.querySelector('.top .lnk[id]:not(#tmore)')) { el.className = 'pill ok mini'; el.title = 'All sent'; el.setAttribute('aria-label', 'All sent'); el.innerHTML = ico('ok'); return; }   // a party or an order: the name gets the room
-  el.textContent = n ? n + ' waiting to send' + (S.net ? '' : ' · offline') : (S.net ? 'All sent ✓' : 'Offline');
+  if (!n && S.net) {   // nothing to say: a small tick, and on a party or an order not even that (the name gets the room)
+    if (document.querySelector('.top .lnk[id]:not(#tmore):not(#tgd)')) { el.className = ''; el.textContent = ''; return; }
+    el.className = 'pill ok mini'; el.title = 'All sent'; el.setAttribute('aria-label', 'All sent'); el.innerHTML = ico('ok'); return;
+  }
+  el.textContent = n ? n + ' waiting' + (S.net ? '' : ' · offline') : 'Offline';
 }
+/* Guide on the top bar of every screen (owner 30 Dec): its words sit in guide.js, read on the first tap only */
+document.addEventListener('click', e => {
+  if (!e.target.closest || !e.target.closest('#tgd') || document.querySelector('.modal')) return; if (window.gdOpen) return window.gdOpen();
+  const s = document.createElement('script'); s.src = 'guide.js'; s.onload = () => window.gdOpen(); s.onerror = () => { s.remove(); toast('The guide opens when the signal is back.'); }; document.head.appendChild(s);
+});
 let toastT;
 function toast(msg) { const old = document.querySelector('.toast'); if (old) old.remove(); clearTimeout(toastT);
   const d = document.createElement('div'); d.className = 'toast'; d.setAttribute('role', 'status'); d.textContent = msg; document.body.appendChild(d); toastT = setTimeout(() => d.remove(), 2800); }
@@ -183,13 +197,14 @@ function wireZones() { document.querySelectorAll('[data-zz]').forEach(b => b.onc
 async function setZone(z) { S.zone = z; keep('zone', z); S.D = await DB.get('kv', 'D' + z).catch(() => null) || null; if (S.zone !== z) return; await sugLoad(); go(S.tab); refresh(true); }
 
 /* ---------------------------------------------------------------- start: draw from the phone's copy first, then ask the server */
+const LOADED = document.readyState === 'complete' ? Promise.resolve() : new Promise(ok => document.addEventListener('DOMContentLoaded', ok, { once: true }));   // the other files (cat.js, rs.js ...) come after this one: signing in does not wait for them
 (async function start() {
   try {
     const [sess, zone, ob, hist, ord, dr] = await Promise.all([DB.get('kv', 'sess'), DB.get('kv', 'zone'), DB.all('outbox'), DB.get('kv', 'hist'), DB.get('kv', 'ord'), DB.get('kv', 'dr')]);
     Object.assign(S, { sess: sess || null, zone: zone || 0, ob: (ob || []).sort((a, b) => a.t - b.t), hist: hist || [], ord: ord || null, dr: dr || [] });
-    if (S.sess) { const [D, Kk, C, cp] = await Promise.all([DB.get('kv', 'D' + S.zone), DB.get('kv', 'K'), DB.get('kv', 'C'), DB.get('kv', 'cpick')]); S.D = D || null; S.K = Kk || null; S.C = C || null; S.cp = cp || []; await Promise.all([sugLoad(), trvLoad()]); }
+    if (S.sess) { const [D, Kk, C, cp] = await Promise.all([DB.get('kv', 'D' + S.zone), DB.get('kv', 'K'), DB.get('kv', 'C'), DB.get('kv', 'cpick')]); S.D = D || null; S.K = Kk || null; S.C = C || null; S.cp = cp || []; await LOADED; await Promise.all([sugLoad(), trvLoad()]); }
   } catch (e) { /* private mode: works for this visit only */ }
-  if (!S.sess) signIn(); else go(tabs()[0]);
+  if (!S.sess) signIn(); else { await LOADED; go(tabs()[0]); }
   setInterval(() => { if (S.ob.length) flush(); }, T.out); setInterval(() => refresh(), T.ref);
   window.addEventListener('online', () => { flush(); refresh(); });
   document.addEventListener('visibilitychange', () => { if (!document.hidden) { flush(); if (!S.D || Date.now() - (S.D.got || 0) > 120000) refresh(); } });
@@ -210,10 +225,10 @@ async function refresh(force) {
   } catch (e) { if (e.srv && S.zone && /not one of yours/i.test(e.message)) { S.zone = 0; keep('zone', 0); more = true; } else if (e.srv) toast(e.message); } finally { S.busy = false; asOf(); if (more && S.sess) refresh(true); }
   return u;
 }
+const asTxt = () => { const D = S.D; return D ? 'Data as of ' + esc(D.at) + (D.sales && D.sales.asOf ? ' · dues as on ' + esc(dm(D.sales.asOf)) : '') : 'No data on this phone yet'; };
 function asOf() {
-  const el = $('asof'); if (!el) return; const D = S.D;
-  el.innerHTML = '<span>' + (D ? 'Data as of ' + esc(D.at) + (D.sales && D.sales.asOf ? ' · dues as on ' + esc(dm(D.sales.asOf)) : '') : 'No data on this phone yet') + '</span>' +
-    '<button type="button" class="lnk xs" id="aref">' + (S.busy ? 'Refreshing…' : S.net ? 'Refresh' : 'Offline') + '</button>';
+  const el = $('asof'); if (!el) return;
+  el.innerHTML = '<button type="button" class="lnk xs" id="aref" title="Refresh"><span>' + (S.busy ? 'Refreshing…' : asTxt()) + '</span>' + ico('ref') + '</button>';
   $('aref').onclick = () => refresh(true);
 }
 function go(tab) { S.tab = tab; if (tab !== 'stock') S.cfor = ''; S.cur = null; window.scrollTo(0, 0); redraw(); }
@@ -226,7 +241,8 @@ function redraw() {
   ({ today: today, parties: parties, order: order, stock: stock, rs: rsTab })[t]();
 }
 function page(title, sub, body, extra, left) {
-  app().classList.remove('wide'); app().innerHTML = topBar(title, sub, left) + '<div class="wrap"><div class="asof" id="asof"></div>' + body + '</div>' + (extra || '') + nav();
+  const fresh = S.cur ? S.cur.k === 'party' : !(S.tab === 'order' && S.ord);   // how fresh the figures are: on the tab pages and a party; elsewhere it is in the ⋯ menu
+  app().classList.remove('wide'); app().innerHTML = topBar(title, sub, left) + '<div class="wrap">' + (fresh ? '<div class="asof" id="asof"></div>' : '') + body + '</div>' + (extra || '') + nav();
   wireShell(); asOf();
 }
 function loading() { return S.D ? '' : '<div class="skel b"></div><div class="skel" style="width:70%"></div><div class="skel b"></div><p class="mut sm">' + (S.net ? 'Bringing your data onto this phone…' : 'No internet. Your data comes the first time the phone is online.') + '</p>'; }
@@ -246,7 +262,7 @@ function signIn(msg) {
       if (!r || r.error) throw new Error((r && r.error) || 'Sign-in failed.');
       S.sess = { token: r.token, dev: r.dev, user: r.user }; await keep('sess', S.sess);
       if (S.zone && !r.user.owner && !(r.user.zones || []).some(z => z[0] === S.zone)) { S.zone = 0; keep('zone', 0); }
-      const D = await DB.get('kv', 'D' + S.zone).catch(() => null); S.D = D && D.user && D.user.id === r.user.id ? D : null; go(tabs()[0]); refresh(true); flush();
+      await LOADED; const D = await DB.get('kv', 'D' + S.zone).catch(() => null); S.D = D && D.user && D.user.id === r.user.id ? D : null; go(tabs()[0]); refresh(true); flush();
     } catch (e) { $('serr').textContent = e.srv || S.net ? e.message : 'No internet. Sign in needs the internet once.'; b.disabled = false; b.textContent = 'Sign in'; }
   };
   $('sgo').onclick = run; $('spin').onkeydown = e => { if (e.key === 'Enter') run(); };
@@ -258,14 +274,13 @@ async function signOut(expired) {
   S.sess = null; S.D = null; S.K = null; S.C = null; S.cp = []; S.cf = null; S.cfor = ''; S.dr = []; DB.del('kv', 'dr').catch(() => {}); await DB.del('kv', 'sess'); DB.del('kv', 'C').catch(() => {}); DB.del('kv', 'cpick').catch(() => {}); sugOut(); trvOut(); signIn(expired ? 'Please sign in again.' : '');
 }
 function moreMenu() {
-  const u = S.sess.user, Z = (S.D && S.D.zones) || [];
-  modal('<h2>' + esc(u.name) + '</h2><p class="mut sm">' + esc(u.role) + (zoneWord() ? ' · ' + zoneWord() : u.zone ? ' · zone ' + u.zone : '') + ' · app ' + VER + '</p>' + wBar() + (tvOn() ? '<button type="button" class="btn ghost" data-tv style="margin:0 0 4px">Travel claim</button>' : '') +
+  const u = S.sess.user, Z = (S.D && S.D.zones) || [], mr = (a, i, t, s) => '<button type="button" class="row mnr" ' + a + '>' + ico(i) + '<div class="m"><b>' + t + '</b>' + (s ? '<span class="xs mut">' + s + '</span>' : '') + '</div>' + ico('go') + '</button>';
+  modal('<h2>' + esc(u.name) + '</h2><p class="mut sm">' + esc(u.role) + (zoneWord() ? ' · ' + zoneWord() : u.zone ? ' · zone ' + u.zone : '') + ' · app ' + VER + '</p>' + wBar() + mr('data-r', 'ref', 'Refresh', asTxt()) + (tvOn() ? mr('data-tv', 'money', 'Travel claim') : '') + mr('data-g', 'book', 'How to use the app (guides)') + mr('data-o', 'out', 'Sign out') +
     (u.owner && Z.length ? '<p class="sm" style="margin:12px 0 6px"><b>Show zone</b></p><div class="chips">' + Z.map(z => '<button type="button" class="chip" data-z="' + z[0] + '" aria-pressed="' + ((S.zone || S.D.sales && S.D.sales.zone) === z[0]) + '">' + z[0] + ' · ' + esc(z[1]) + '</button>').join('') + '</div>' : '') +
     (S.ob.length ? '<p class="sm" style="margin:12px 0 4px"><b>Waiting to send</b></p>' + S.ob.map(x => '<div class="row"><div class="m"><b>' + esc(x.label) + '</b><span class="xs ' + (x.err ? 'att' : 'mut') + '">' + esc(x.err || 'Goes when the signal is back') + '</span></div>' + (x.err ? '<button type="button" class="lnk sm" data-drop="' + esc(x.pid) + '">Remove</button>' : '') + '</div>').join('') : '') +
-    '<button type="button" class="btn ghost" data-g style="margin-top:12px">How to use the app (guides)</button>' +
-    '<div class="acts"><button type="button" class="btn ghost" data-o>Sign out</button><button type="button" class="btn" data-c>Close</button></div>',
+    '<div class="acts"><button type="button" class="btn" data-c>Close</button></div>',
   (m, close) => {
-    m.querySelector('[data-c]').onclick = close; m.querySelector('[data-o]').onclick = () => { close(); signOut(); }; m.querySelector('[data-g]').onclick = () => { close(); guides(); }; wWire(m, () => { close(); redraw(); moreMenu(); }); if (m.querySelector('[data-tv]')) m.querySelector('[data-tv]').onclick = () => { close(); window.scrollTo(0, 0); trvPage(); };
+    m.querySelector('[data-c]').onclick = close; m.querySelector('[data-r]').onclick = () => { close(); refresh(true); }; m.querySelector('[data-o]').onclick = () => { close(); signOut(); }; m.querySelector('[data-g]').onclick = () => { close(); guides(); }; wWire(m, () => { close(); redraw(); moreMenu(); }); if (m.querySelector('[data-tv]')) m.querySelector('[data-tv]').onclick = () => { close(); window.scrollTo(0, 0); trvPage(); };
     m.querySelectorAll('[data-z]').forEach(b => b.onclick = () => { close(); setZone(Number(b.dataset.z)); });
     m.querySelectorAll('[data-drop]').forEach(b => b.onclick = async () => { if (!(await ask('Remove it?', 'It was refused by the server and will not be sent.', 'Remove', 'Keep'))) return; await DB.del('outbox', b.dataset.drop); S.ob = S.ob.filter(x => x.pid !== b.dataset.drop); close(); pill(); redraw(); });
   });
@@ -283,7 +298,7 @@ function today() {
   const t = D.today || todayIso(), L = P(), m = s.month || {};
   const pr = L.filter(p => p[6] && p[6][0] === t), brk = s.brk || [], o90 = L.filter(p => p[4] > 90).sort((a, b) => b[3] - a[3]);
   const sug = L.filter(p => p[3] > 0 && (!p[8] || daysAgo(p[8][0]) > 30)).sort((a, b) => b[3] - a[3]).slice(0, 8);
-  const tg = (l, v, of, pct, more) => '<div class="tg"><div class="tgl">' + l + ' <b>' + v + '</b>' + of + (pct == null ? '' : '<b class="tgp">' + pct + '%</b>') + '</div>' + (pct == null ? '' : '<div class="meter" role="img" aria-label="' + pct + '% of the target"><i style="width:' + Math.min(100, pct) + '%"></i></div>') + (more ? '<div class="xs mut">' + more + '</div>' : '') + '</div>';
+  const tg = (l, v, of, pct) => '<div class="tg"><div class="tgl">' + l + ' <b>' + v + '</b>' + of + (pct == null ? '' : '<b class="tgp">' + pct + '%</b>') + '</div>' + (pct == null ? '' : '<div class="meter" role="img" aria-label="' + pct + '% of the target"><i style="width:' + Math.min(100, pct) + '%"></i></div>') + '</div>';
   const pct = (x, y) => y ? Math.round(100 * (x || 0) / y) : null, myV = waiting('visit').length, plan = t === todayIso() && s.plan && s.plan.list && s.plan.list.length ? s.plan.list : null, W = s.dueWk && s.dueWk.rows ? s.dueWk.rows.filter(x => pty(x[0])) : null;
   const vDone = plan ? plan.filter(x => x[4]).length : 0;
   if (!S.tt) S.tt = !plan || vDone < plan.length ? 'v' : pr.length || brk.length ? 'p' : 'd';
@@ -295,12 +310,12 @@ function today() {
       (myV ? '<p class="xs mut">' + myV + ' visit note(s) on this phone waiting to send.</p>' : '');
   const ordN = waiting('order').length + ((s.orders || []).length > 10 ? 10 : (s.orders || []).length);
   const body = zoneBar() +
-    '<div class="sh tgt">' + tg('Sale', fmt(m.b), m.t ? 'of ' + fmt(m.t) + ' pcs' : 'pcs this month', pct(m.b, m.t), 'Ordered this month ' + fmt(m.o) + ' pcs' + (m.t ? ' · ' + pct(m.o, m.t) + '%' : '')) +
-      tg('Collected', rs(m.c), m.ct ? 'of ' + rs(m.ct) : 'this month', pct(m.c, m.ct), [m.ct && m.cs ? 'Target suggested by the app' : '', m.cf ? '+ ' + rs(m.cf) + ' not yet in Pratham' : ''].filter(Boolean).join(' · ')) + '</div>' +   // owner 27 Dec: slim target strip first (month target v sale); collection target (Ctg.js)
+    '<details class="sh tgt" data-fo="tgt"' + (S.fo && S.fo.tgt ? ' open' : '') + '><summary>' + tg('Sale', fmt(m.b), m.t ? 'of ' + fmt(m.t) + ' pcs' : 'pcs this month', pct(m.b, m.t)) +
+      tg('Collected', rs(m.c), m.ct ? 'of ' + rs(m.ct) : 'this month', pct(m.c, m.ct)) + ico('go') + '</summary><div class="tgm">' + ['Ordered this month ' + fmt(m.o) + ' pcs' + (m.t ? ' · ' + pct(m.o, m.t) + '%' : ''), m.cf ? 'Collected + ' + rs(m.cf) + ' not yet in Pratham' : '', m.ct && m.cs ? 'Collection target suggested by the app' : ''].filter(Boolean).map(x => '<p class="sm mut">' + x + '</p>').join('') + '</div></details>' +   // owner 27 Dec: slim target strip first (month target v sale); collection target (Ctg.js)
     '<div class="big2"><button type="button" class="btn" id="tno">' + ico('order') + 'New order</button><button type="button" class="btn ghost" id="tnv">' + ico('shop') + 'Visit</button>' + drBtn() + '</div>' +   // owner 29 Dec: any paper from the road (drop.js)
-    '<div class="seg" role="group" aria-label="Today">' + seg('v', plan ? 'Visits today' : 'Visits to make', plan ? vDone + ' / ' + plan.length : sug.length) + seg('d', 'Due this week', W ? W.length : '–') + seg('p', brk.length ? 'Promised · ' + pr.length : 'Promised today', brk.length ? brk.length + ' broken' : pr.length, brk.length) + '</div>' + list + ofrLine() +
+    '<div class="seg" role="group" aria-label="Today">' + seg('v', plan ? 'Visits today' : 'Visits to make', plan ? vDone + ' / ' + plan.length : sug.length) + seg('d', 'Due this week', W ? W.length : '–') + seg('p', brk.length ? 'Promised · ' + pr.length : 'Promised today', brk.length ? brk.length + ' broken' : pr.length, brk.length) + '</div>' + list + '<div class="fg">' + ofrLine() +
     fold('o90', 'Bills over 90 days', o90.length + (o90.length === 1 ? ' party' : ' parties'), o90.length ? o90.slice(0, 15).map(p => prow(p, dueR(p))).join('') + (o90.length > 15 ? '<button type="button" class="more" id="t90">All ' + o90.length + ' in Parties ›</button>' : '') : '', o90.length) +
-    trvLine() + dropToday() + fcToday(L) + rtToday(t) + fold('ord', 'My orders', ordN || 'none', ordersList(), 0);
+    trvLine() + dropToday() + fcToday(L) + rtToday(t) + fold('ord', 'My orders', ordN || 'none', ordersList(), 0) + '</div>';
   page('Today', (s.name || u.name) + (zoneWord() ? ' · ' + zoneWord() : ''), body);
   wireZones(); wireRows(); wirePlan(); wireDue(); wireFold(); wireDrop(); trvWire(); ofrWire(); if ($('t90')) $('t90').onclick = () => { S.pf = 'o90'; go('parties'); };
   document.querySelectorAll('[data-tt]').forEach(b => b.onclick = () => { S.tt = b.dataset.tt; const y = window.scrollY; today(); window.scrollTo(0, y); });
@@ -311,7 +326,7 @@ function fold(k, title, v, body, att) {
   if (!body) return ''; S.fo = S.fo || {};
   return '<details class="fold" data-fo="' + k + '"' + (S.fo[k] ? ' open' : '') + '><summary><h3>' + esc(title) + '</h3><span class="fv' + (att ? ' att' : ' mut') + '">' + esc(v) + '</span>' + ico('go') + '</summary><div class="fb">' + body + '</div></details>';
 }
-function wireFold() { document.querySelectorAll('[data-fo]').forEach(d => d.ontoggle = () => { S.fo[d.dataset.fo] = d.open; }); }
+function wireFold() { document.querySelectorAll('[data-fo]').forEach(d => d.ontoggle = () => { (S.fo = S.fo || {})[d.dataset.fo] = d.open; }); }
 function visitPick() {   // Visit on Today: pick the shop, then the same visit box as on the party; today's planned shops come first
   const on = ((S.D.sales.plan || {}).list || []).filter(x => !x[4]).map(x => x[0]); pickParty('Visit: which shop?', on, [], visitBox);
 }
@@ -456,7 +471,7 @@ function parties() {
   page('My parties', (zoneWord() ? 'Zone ' + S.D.sales.zone + ' · ' : '') + L.length + ' parties · ' + rs(sum(L.map(p => p[3]))) + ' due',
     zoneBar() + '<input class="in" id="pq" placeholder="Find a party, code or town" autocomplete="off" value="' + esc(S.pq || '') + '" style="margin-bottom:8px">' +
     '<div class="chips">' + Object.keys(PF).map(k => '<button type="button" class="chip" data-f="' + k + '" aria-pressed="' + (S.pf === k) + '">' + PF[k][0] + '</button>').join('') + '</div>' +
-    '<p class="xs mut" style="margin:0 0 4px">' + R.length + ' shown · ' + rs(due) + ' due</p><div class="sh" id="pl"></div>');
+    (q || S.pf !== 'all' ? '<p class="xs mut" style="margin:0 0 4px">' + R.length + ' shown · ' + rs(due) + ' due</p>' : '') + '<div class="sh" id="pl"></div>');
   const draw = n => { $('pl').innerHTML = R.slice(0, n).map(p => prow(p, dueR(p), esc(p[2] || '') + (p[10] ? ' · paid ' + dm(p[10][0]) : '') + (p[7] != null ? ' · <span class="' + (p[7] < 50 ? 'att' : '') + '">kept ' + p[7] + '%</span>' : ''))).join('') +
     (R.length > n ? '<button type="button" class="more" id="pmore">Show ' + Math.min(80, R.length - n) + ' more</button>' : '') + (R.length ? '' : '<p class="sm mut">No party matches.</p>');
     wireRows($('pl')); if ($('pmore')) $('pmore').onclick = () => draw(n + 80); };
@@ -474,20 +489,19 @@ async function party(code, noFetch) {
       '<div class="sh"><div class="due"><b class="' + (p[4] > 90 ? 'att' : '') + '">' + rs(x ? x.total : p[3]) + '</b><span class="' + (p[4] > 90 ? 'att' : '') + '">' + ((x ? x.total : p[3]) ? 'due' + (p[4] ? ' · oldest bill ' + p[4] + ' days' : '') : 'nothing due') + '</span></div>' + (x && x.onAcc ? '<p class="sm mut" style="margin:-4px 0 8px">' + rs(x.onAcc) + ' on account</p>' : '') + '<div class="tri">' +
       kp('Last paid', p[10] ? rs(p[10][1]) : x && x.last ? rs(x.last.amt) : '–', p[10] ? dm(p[10][0]) : x && x.last ? dm(x.last.date) : 'no receipt yet') +
       kp('Promises kept', p[7] != null ? p[7] + '%' : '–', p[6] ? 'next ' + rs(p[6][1]) + ' on ' + dm(p[6][0]) : '', p[7] != null && p[7] < 50) +
-      kp('Pays in', x && x.avgPd != null ? x.avgPd + ' days' : '–', 'on average' + (p[9] ? ' · ' + p[9] + '% in bill' : ''), x && x.avgPd > 90) + '</div></div>' +
+      kp('Pays in', x && x.avgPd != null ? x.avgPd + ' days' : '–', 'on average' + (p[9] ? ' · ' + p[9] + '% in bill' : ''), x && x.avgPd > 90) + '</div>' + (p[8] ? '<p class="sm mut lv">Last visit ' + dm(p[8][0]) + (p[8][2] ? ' · ' + esc(p[8][2]) : '') + '</p>' : '') + '</div>' +
       (fcOf(p).length ? '<div class="band sm"><b>' + rs(sum(fcOf(p).map(y => y[2]))) + ' collected, not yet in Pratham</b> · ' + fcOf(p).map(y => esc(y[1]) + ' ' + rs(y[2]) + ' ' + dm(y[0]) + (y[3] ? ' (on this phone)' : '')).join(' · ') + '</div>' : '') +
       '<div class="big2"><button type="button" class="btn" id="yo">' + ico('order') + 'Take order</button><button type="button" class="btn ghost" id="yv">' + ico('shop') + 'Record visit</button></div>' +
       (nd ? '<div class="band sm"><b>' + rs(nd[0]) + ' more this year = ' + nd[1] + '% turnover discount</b>' + (nd[3] ? ' · group ' + esc(nd[3]) : '') + '</div>' : '') +
       '<div class="gr3">' + ab('yc', 'money', 'Collect payment') + ab('ys', 'stmt', 'Send statement') + (nd ? ab('yt', 'up', 'Send nudge') : '') + ab('yk', 'stock', 'Share designs') + (rtOn() ? ab('yr', 'ret', 'Ask for a return') : '') + (u.follow ? ab('yn', 'note', 'Note / promise') : '') + '</div>' +
       sugParty(p) +
       (rtOn() ? (h => h ? '<div class="sh">' + h + '</div>' : '')(rtRows(rtMine().filter(q => q[2] === p[0]), 'Returns asked', p[0])) : '') +
-      (p[8] ? '<div class="band sm">Last visit ' + dm(p[8][0]) + (p[8][2] ? ' · ' + esc(p[8][2]) : '') + '</div>' : '') +
       '<div class="sh"><div class="sec"><h3>Unpaid bills<small>' + (x ? x.open.length : bills.length) + '</small></h3></div>' + (bills.length ? '<table class="t"><thead><tr><th>Bill</th><th>Date</th><th class="n">Balance</th><th class="n">Days</th></tr></thead><tbody>' +
         bills.map(b => '<tr><td>' + esc(b[0]) + '</td><td>' + dm(b[1]) + '</td><td class="n">' + fmt(b[2]) + '</td><td class="n ' + (b[3] > 90 ? 'att' : '') + '">' + fmt(b[3]) + '</td></tr>').join('') + '</tbody></table>' : '<p class="sm mut">Nothing unpaid.</p>') + '</div>' +
-      (x && x.months && x.months.length ? '<div class="sh"><div class="sec"><h3>Sale this year<small>v last year</small></h3></div><table class="t"><tbody>' + x.months.map(m => '<tr><td>' + esc(m[0]) + '</td><td class="n">' + rs(m[1]) + '</td><td class="n mut">' + rs(m[2]) + '</td></tr>').join('') + '</tbody></table></div>' : '') +
+      (x && x.months && x.months.length ? fold('ptm', 'Sale this year', 'v last year', '<table class="t"><tbody>' + x.months.map(m => '<tr><td>' + esc(m[0]) + '</td><td class="n">' + rs(m[1]) + '</td><td class="n mut">' + rs(m[2]) + '</td></tr>').join('') + '</tbody></table>', 0) : '') +
       (x ? '' : '<p class="xs mut" style="margin-top:10px">' + (S.net ? 'Bringing the full party sheet…' : 'Full party sheet when online.') + '</p>'),
       '', '<button type="button" class="lnk" id="yb" aria-label="Back">' + ico('back') + '</button>');
-    sugPartyWire(p); $('yk').onclick = () => { S.cfor = p[0]; S.stv = ''; go('stock'); }; $('yb').onclick = () => go(from); $('yo').onclick = () => startOrder(p[0]); $('yv').onclick = () => visitBox(p); $('yc').onclick = () => collectBox(p); if ($('yr')) $('yr').onclick = () => returnBox(p); if ($('yn')) $('yn').onclick = () => noteBox(p); $('ys').onclick = () => sendStmt(p[0]); if ($('yt')) $('yt').onclick = () => nudgeBox(p);
+    wireFold(); sugPartyWire(p); $('yk').onclick = () => { S.cfor = p[0]; S.stv = ''; go('stock'); }; $('yb').onclick = () => go(from); $('yo').onclick = () => startOrder(p[0]); $('yv').onclick = () => visitBox(p); $('yc').onclick = () => collectBox(p); if ($('yr')) $('yr').onclick = () => returnBox(p); if ($('yn')) $('yn').onclick = () => noteBox(p); $('ys').onclick = () => sendStmt(p[0]); if ($('yt')) $('yt').onclick = () => nudgeBox(p);
   };
   const kx = 'pty' + code, have = await DB.get('kv', kx).catch(() => null); if (!S.cur || S.cur.c !== code) return;   // left the page meanwhile: never draw over the next one
   draw(have); if (noFetch) return; window.scrollTo(0, 0);
@@ -680,7 +694,7 @@ function wireStock(inOrder, redo) {
     if ($('smore')) $('smore').onclick = () => draw(n + 60); photos($('sl')); };
   draw(40);
   $('sq').oninput = e => { S.sq = e.target.value; const pos = e.target.selectionStart; redo(); const i = $('sq'); i.focus(); i.setSelectionRange(pos, pos); };
-  document.querySelectorAll('[data-c]').forEach(b => b.onclick = () => { S.sf = b.dataset.c; redo(); });
+  app().querySelectorAll('[data-c]').forEach(b => b.onclick = () => { S.sf = b.dataset.c; redo(); });
 }
 function stock() {   // opens on the catalogue (cat.js); the full fresh list is one tap away
   if (S.stv !== 'all' || !(S.sess.user.zone || S.sess.user.owner)) return catalogue();
@@ -754,9 +768,9 @@ function review() {
   const szT = l => { const r = des(l.d) || [l.d, '', '', '', l.f]; return l.sz.map((v, i) => v ? szName(r, i) + '×' + v : '').filter(Boolean).join('  '); };
   S.cur = { k: 'review' };
   page('Review order', o.party, '<div class="sh">' + o.lines.map((l, k) => '<div class="row"><img class="ph" data-ph="' + esc(l.ph || '') + '" alt=""><div class="m"><b>' + esc(l.d) + '</b><span class="xs mut">' + esc(l.f) + ' · ' + szT(l) + '</span></div><div class="r"><b>' + sum(l.sz) + ' pcs</b><button type="button" class="lnk xs" data-e="' + k + '" style="min-height:44px">Change</button></div></div>').join('') + '</div>' +
-    '<div class="kp" style="margin-top:12px"><div><small>Pieces</small><b>' + fmt(ordPcs(o)) + '</b></div><div><small>MRP value</small><b>' + rs(ordMrp(o)) + '</b></div><div><small>Bill value' + (o.di ? ' (less ' + o.di + '%)' : '') + '</small><b>' + (hasDp ? rs(bill) : '–') + '</b>' + (hasDp ? '' : '<small>when dealer prices are in</small>') + '</div><div><small>Designs</small><b>' + o.lines.length + '</b></div></div>' +
-    '<label class="sm mut" for="onote">Note for Rahul (optional)</label><textarea class="in" id="onote" style="margin-top:4px">' + esc(o.note || '') + '</textarea>' +
-    '<button type="button" class="btn" id="osave" style="margin-top:12px">Send order</button><p class="xs mut" style="text-align:center">Saved on this phone first; goes to Rahul the moment there is signal. Never sent twice.</p>',
+    '<div class="sh"><div class="due"><b>' + fmt(ordPcs(o)) + ' pcs</b><span>' + o.lines.length + (o.lines.length === 1 ? ' design' : ' designs') + '</span></div><div class="tri two"><div><small>MRP value</small><b>' + rs(ordMrp(o)) + '</b></div><div><small>Bill value' + (o.di ? ' (less ' + o.di + '%)' : '') + '</small><b>' + (hasDp ? rs(bill) : '–') + '</b>' + (hasDp ? '' : '<small>when dealer prices are in</small>') + '</div></div></div>' +
+    '<label class="sm mut" for="onote">Note for Rahul (optional)</label><textarea class="in" id="onote" style="margin-top:4px;min-height:52px">' + esc(o.note || '') + '</textarea>' +
+    '<button type="button" class="btn" id="osave" style="margin-top:12px">Send order</button>',
     '', '<button type="button" class="lnk" id="rb" aria-label="Back">' + ico('back') + '</button>');
   photos(); $('rb').onclick = () => go('order');
   $('onote').oninput = e => { o.note = e.target.value; keepOrd(); };

@@ -10,16 +10,19 @@ const W_L = [['en', 'English'], ['te', 'తెలుగు'], ['hi', 'हिन�
 let wL = 'en'; try { wL = localStorage.getItem('rg_lang') || 'en'; } catch (e) { /* private mode: English */ }
 if (!W_L.some(x => x[0] === wL)) wL = 'en';
 const W_RE = { n: '([−-]?₹?\\d[\\d,.]*)', d: '(\\d{1,2} [A-Z][a-z]{2}(?: \\d{4}| \\d\\d:\\d\\d)?)', x: '((?:(?! · ).)+?)' };
-function wAdd(text) {
-  text.split('\n').forEach(l => {
+let wQ = [];   // the lists wait here, unread, until Telugu or Hindi is on: English opens quicker
+function wAdd(text) { wQ.push(text); W_C.clear(); }
+function wRead() {
+  const L = wQ; wQ = []; L.join('\n').split('\n').forEach(l => {
     const p = l.split(' | ').map(x => x.trim()); if (p.length !== 3 || !p[0]) return; const e = { te: p[1], hi: p[2] };
     if (!/\{[ndx]\d\}/.test(p[0])) return W_D.set(p[0], e);
     const names = [], re = p[0].split(/(\{[ndx]\d\})/).map(s => { const m = /^\{([ndx])\d\}$/.exec(s); if (m) { names.push(s); return W_RE[m[1]]; } return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }).join('');
     const key = (p[0].replace(/\{[ndx]\d\}/g, ' ').match(/[A-Za-z]+/g) || ['']).sort((a, b) => b.length - a.length)[0];   // only the lines that hold this word are tried
     if (!W_T.has(key)) W_T.set(key, []); W_T.get(key).push({ re: new RegExp('^' + re + '$'), names: names, e: e, x: names.filter(n => n[1] === 'x').length }); W_T.get(key).sort((a, b) => a.x - b.x);
-  }); W_C.clear();
+  });
 }
 function wOne(s) {   // one piece, or null when the list does not have it
+  if (wQ.length) wRead();
   const h = W_D.get(s); if (h) return h[wL] || null;
   for (const k of new Set(s.match(/[A-Za-z]+/g) || [])) for (const t of W_T.get(k) || []) { const m = t.re.exec(s); if (m && t.e[wL]) return t.e[wL].replace(/\{[ndx]\d\}/g, g => m[t.names.indexOf(g) + 1]); }
   return null;
@@ -44,10 +47,9 @@ const wBar = () => '<div class="seg wbr" role="group" aria-label="Language">' + 
 function wWire(root, redo) {   // redo = draw the screen again (from its English)
   root.querySelectorAll('[data-wl]').forEach(b => b.onclick = () => { if (b.dataset.wl === wL) return; wL = b.dataset.wl; W_C.clear(); try { localStorage.setItem('rg_lang', wL); localStorage.setItem('rg_gl', wL); } catch (e) { /* this visit only */ } wEye.disconnect(); redo(); wOn(); });   // the guides open in it too
 }
-document.head.insertAdjacentHTML('beforeend', '<style>.wbr{margin:0 0 14px}.wbr .sgb{min-height:44px;font-size:15px}textarea.in{font-family:inherit}' +
+document.getElementById('css').insertAdjacentHTML('beforebegin', '<style>.wbr{margin:0 0 14px}.wbr .sgb{min-height:44px;font-size:15px}textarea.in{font-family:inherit}' +
   'html:lang(te) body,html:lang(hi) body{line-height:1.45}html:lang(te) :is(h1,h2,h3,.top .t b,.cgt,.sgq),html:lang(hi) :is(h1,h2,h3,.top .t b,.cgt,.sgq){font-family:Newsreader,"Noto Sans Telugu","Noto Sans Devanagari","Nirmala UI",sans-serif;line-height:1.4;letter-spacing:0}' +   // room for the signs above and below the letters
   'html:lang(te) :is(.sgb,.ab,.vpn,.row .m b,.cfv,.nav button),html:lang(hi) :is(.sgb,.ab,.vpn,.row .m b,.cfv,.nav button){line-height:1.4}html:lang(te) :is(.btn,.acts .btn,.big2 .btn),html:lang(hi) :is(.btn,.acts .btn,.big2 .btn){line-height:1.3;overflow-wrap:anywhere}</style>');
-document.addEventListener('DOMContentLoaded', wOn);
 
 wAdd(`
 Today | ఈరోజు | आज
@@ -78,6 +80,11 @@ Refresh | రిఫ్రెష్ | रिफ़्रेश
 Refreshing… | తెస్తోంది… | ला रहे हैं…
 Saving… | సేవ్ అవుతోంది… | सेव हो रहा है…
 Offline | నెట్ లేదు | नेट नहीं
+Guide | గైడ్ | गाइड
+{n1} waiting | {n1} పంపాలి | {n1} बाकी
+The guide opens when the signal is back. | సిగ్నల్ వచ్చాక గైడ్ తెరుచుకుంటుంది. | सिग्नल आने पर गाइड खुलेगी।
+Collected + {x1} not yet in Pratham | వసూలు + {x1} ఇంకా Prathamలో లేదు | वसूली + {x1} अभी Pratham में नहीं
+Collection target suggested by the app | వసూలు టార్గెట్ యాప్ సూచించింది | वसूली का लक्ष्य ऐप का सुझाव है
 offline | నెట్ లేదు | नेट नहीं
 none | లేవు | कोई नहीं
 All | అన్నీ | सभी
@@ -712,3 +719,4 @@ By store | స్టోర్ వారీగా | स्टोर के हि
 no stock count yet | ఇంకా స్టాక్ లెక్క లేదు | अभी स्टॉक गिनती नहीं
 None open. | ఏమీ లేవు. | कोई बाकी नहीं।
 `);
+wOn();   // the page is there already (this file is read after it)

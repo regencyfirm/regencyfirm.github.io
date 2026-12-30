@@ -7,7 +7,7 @@
    Loaded after cat.js, before app.js; uses their helpers when called. */
 'use strict';
 const SUG_NEW_ = 45, SUG_FIRST_ = 4;
-document.head.insertAdjacentHTML('beforeend', '<style>' + [
+document.getElementById('css').insertAdjacentHTML('beforebegin', '<style>' + [
   '.sgg{display:flow-root;background:#fff;border-radius:16px;margin:0 0 8px;box-shadow:0 1px 2px rgba(18,18,18,.05)}.sgt{display:flex;align-items:center;gap:8px;width:100%;min-height:60px;padding:8px 14px;text-align:left}.sgl{flex:1;min-width:0}.sgq{display:block;font-family:Newsreader,Georgia,serif;font-size:18px;font-weight:600}.sgy{display:block;font-size:13px;line-height:1.4;color:var(--mut)}.sgt .ic{width:18px;height:18px;color:var(--mut)}.sgt[aria-expanded=true] .ic{transform:rotate(90deg)}.sgi{padding:0 14px 14px}',
   '.sgf{display:block;width:calc(100% - 28px);min-height:48px;margin:2px 14px 14px;border-radius:12px;background:var(--navy);color:#fff;font-weight:700;font-size:15px}.sgf:disabled{background:var(--grng);color:var(--grn);opacity:1}',
   '.sgs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.sgd{min-width:0;border:1px solid var(--line);border-radius:14px;overflow:hidden;display:flex;flex-direction:column}.sgd.on{border-color:var(--navy);box-shadow:0 0 0 1px var(--navy)}.sgd .ccp{flex:1}.sgd .cci{aspect-ratio:1}.sgd .cci.no{aspect-ratio:16/9}',

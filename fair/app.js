@@ -3,7 +3,7 @@
    the order being taken (saved on every tap) and the orders waiting to send (outbox). Booking itself is in book.js. The server is the
    Regency app (Fap.js, Fr5.js). */
 'use strict';
-const VER = '2026-12-30c';
+const VER = '2026-12-30d';
 const Q = new URLSearchParams(location.search);
 const API = Q.get('api') || 'https://script.google.com/macros/s/AKfycbwoCvLVjMpwo2BGd6uI_JyBPwTSpCSXsK3ePJZ4EWqN51uE-QhdabSFTRNRWLPjGd0Jbw/exec';
 const TEST = Q.has('test');   // short timers for the checks before go-live
@@ -12,7 +12,7 @@ const SZ = ['S', 'M', 'L', 'XL', '2XL', '3XL', '4XL', '5XL', '6XL'], WZ = ['28',
 const MARK = { '': 'Stock', EXTRA: 'Extra booking', 'EXTRA CORE': 'Extra booking (core)', BO: 'Back-order', 'AS ORDER': 'As order' };
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const fmt = n => Math.round(Number(n) || 0).toLocaleString('en-IN');
+const fmt = n => { n = Math.round(Number(n) || 0); const s = String(Math.abs(n)); return (n < 0 ? '-' : '') + (s.length > 3 ? s.slice(0, -3).replace(/\B(?=(\d\d)+$)/g, ',') + ',' + s.slice(-3) : s); };   // 12,34,567 by hand: the phone's own maker takes a third of a second to wake up
 const rs = n => '₹' + fmt(n);
 const sum = a => (a || []).reduce((x, y) => x + (Number(y) || 0), 0);
 const z9 = () => [0, 0, 0, 0, 0, 0, 0, 0, 0];
@@ -91,6 +91,9 @@ document.head.insertAdjacentHTML('beforeend', '<style>' + [
   '.tabs{display:flex;gap:6px;overflow-x:auto;padding:8px 12px;border-bottom:1px solid var(--line);background:#fff;scrollbar-width:none}',
   '.fold{background:#fff;border-radius:16px;margin:0 0 8px;box-shadow:0 1px 2px rgba(18,18,18,.05)}.fold summary{display:flex;align-items:center;gap:8px;min-height:54px;padding:0 14px;cursor:pointer;list-style:none}.fold summary::-webkit-details-marker{display:none}.fold h3{flex:1;min-width:0;font-size:18px}.fold .fv{font-size:14px;font-weight:700}.fold .ic{width:18px;height:18px;color:var(--mut)}.fold[open] summary .ic{transform:rotate(90deg)}.fb{padding:0 14px 10px;border-top:1px solid var(--line)}.fold2 summary{min-height:44px;line-height:44px;color:var(--navy);font-weight:600;cursor:pointer}',
   '.gr3{display:grid;grid-template-columns:repeat(auto-fit,minmax(96px,1fr));gap:8px;margin:0 0 12px}.ab{background:#fff;border-radius:14px;min-height:68px;padding:9px 4px;font-size:13px;font-weight:600;color:var(--navy);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;box-shadow:0 1px 2px rgba(18,18,18,.05)}',
+  /* calmer (owner 30 Dec, g13): Guide on the bar, long party names on two lines, one sheet for the live figures, all office tabs in sight */
+  '.gdb{flex:none;font-size:13px;padding:8px 2px}.top{gap:6px}.top .t .lg{font-size:16px;line-height:1.1;white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}.fq{display:flex;gap:8px;margin-bottom:12px}.fq .in{flex:1;min-width:0}.fq .chip{flex:none;font-size:13px;padding:7px 12px;color:var(--navy)}.fq .chip[aria-pressed=true]{color:#fff}',
+  '.sh>.bt{gap:0;margin:0}.sh>.bt div{border-radius:0;box-shadow:none;padding:10px 0}.sh>.bt div:nth-child(even){border-left:1px solid var(--line);padding-left:14px}.sh>.bt div:nth-child(n+3){border-top:1px solid var(--line)}.t5{display:grid;grid-auto-flow:column;grid-auto-columns:auto;gap:4px;padding:8px}.t5 .chip{padding:7px 4px;font-size:13px}input[type=checkbox]{width:22px;height:22px;flex:none;margin:0;accent-color:var(--navy)}.xh{margin:6px 44px 0 0;text-align:right}.fil{position:relative;overflow:hidden;cursor:pointer}.fil input{position:absolute;inset:0;opacity:0;font-size:0;cursor:pointer}',
   '@media (prefers-reduced-motion:no-preference){.modal .box{animation:up .2s cubic-bezier(.16,1,.3,1)}@keyframes up{from{transform:translateY(24px)}}}',
   '@media (min-width:700px){#app{max-width:760px}.bar .in2{max-width:736px}}'
 ].join('') + '</style>');
@@ -99,11 +102,13 @@ const GI = {   // drawn icons, one line weight, as in the Sales app
   dots: '<circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/>', back: '<path d="M15 5l-7 7 7 7"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>', go: '<path d="M9 5l7 7-7 7"/>', ok: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
   key: '<path d="M4 6h16v12H4zM8 10h.01M12 10h.01M16 10h.01M8 14h8"/>', order: '<path d="M7 4h10v16H7zM10 8h4M10 12h4M10 16h2"/>', up: '<path d="M4 17l6-6 4 4 6-8M15 7h5v5"/>', ret: '<path d="M8 5L4 9l4 4M4 9h10a5 5 0 0 1 0 10H9"/>', load: '<path d="M12 4v11M7.5 11l4.5 4.5 4.5-4.5M5 20h14"/>', ofc: '<path d="M4 20V9l8-5 8 5v11zM9 20v-6h6v6"/>', prac: '<path d="M4 7h10v13H4zM10 4h10v13M7 11h4M7 15h4"/>', share: '<path d="M12 15V4M8 8l4-4 4 4M5 13v7h14v-7"/>', plus: '<path d="M12 5v14M5 12h14"/>'
 };
+const FO = {};   // what is folded open stays so when the page is drawn again (the live board, every minute)
+document.addEventListener('toggle', e => { const k = e.target.dataset && e.target.dataset.fo; if (k && e.target.isConnected) FO[k] = e.target.open; }, true);
 const ico = k => '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">' + GI[k] + '</svg>';
-const fold = (k, title, v, body) => '<details class="fold"><summary><h3>' + esc(title) + '</h3><span class="fv mut">' + esc(v) + '</span>' + ico('go') + '</summary><div class="fb">' + body + '</div></details>';
+const fold = (k, title, v, body, open) => '<details class="fold" data-fo="' + k + '"' + ((FO[k] == null ? open : FO[k]) ? ' open' : '') + '><summary><h3>' + esc(title) + '</h3><span class="fv mut">' + esc(v) + '</span>' + ico('go') + '</summary><div class="fb">' + body + '</div></details>';
 const app = () => $('app');
 function topBar(title, sub, left, right) {
-  return '<div class="top">' + (left || '<img class="logo" src="icons/icon-192.png" alt="">') + '<div class="t"><b>' + esc(title) + '</b>' + (sub ? '<small>' + esc(sub) + '</small>' : '') + '</div><span id="pill"></span>' + (right || '') + '</div>';
+  return '<div class="top">' + (left || '<img class="logo" src="icons/icon-192.png" alt="">') + '<div class="t"><b' + (String(title).length > 13 ? ' class="lg"' : '') + '>' + esc(title) + '</b>' + (sub ? '<small>' + esc(sub) + '</small>' : '') + '</div><span id="pill"></span><button type="button" class="lnk gdb" id="tgd">Guide</button>' + (right || '') + '</div>';
 }
 function pill() {
   const el = $('pill'); if (!el) return; const n = PR.on ? PR.out.filter(x => x.by === S.sess.user.id).length : S.ob.length;
@@ -111,6 +116,11 @@ function pill() {
   if (!n && S.net && (S.view === 'order' || S.view === 'review')) { el.className = ''; el.textContent = ''; return; }   // the party's name gets the room; only trouble is told
   if (!n && S.net) el.innerHTML = ico('ok'); else el.textContent = n ? n + ' ' + w + (S.net ? '' : ' · offline') : w;
 }
+/* Guide on the top bar of every screen (owner 30 Dec): its words sit in guide.js, read on the first tap only */
+document.addEventListener('click', e => {
+  if (!e.target.closest || !e.target.closest('#tgd') || document.querySelector('.modal')) return; if (window.gdOpen) return window.gdOpen();
+  const s = document.createElement('script'); s.src = 'guide.js'; s.onload = () => window.gdOpen(); s.onerror = () => { s.remove(); toast('The guide opens when the signal is back.'); }; document.head.appendChild(s);
+});
 let toastT;
 function toast(msg, undo) {
   const old = document.querySelector('.toast'); if (old) old.remove(); clearTimeout(toastT);
@@ -298,14 +308,14 @@ async function loadFair(name) {
 function partyPick(card) {   // card: a practice round { no, t } (practice.js)
   S.view = 'party'; const F = PR.on ? { fair: { name: pt('cardOf', prShow(card.no)) }, parties: prParties() } : S.F, me = F.me ? F.me.name : '';
   let test = false;
-  app().innerHTML = topBar(PR.on ? pt('whichP') : 'Which party?', F.fair.name, '<button type="button" class="lnk" id="pback" aria-label="Back">' + ico('back') + '</button>', PR.on ? '' : '<button type="button" class="chip" id="ptest" aria-pressed="false">Test order</button>') +
-    '<div class="wrap"><input class="in" id="pq" placeholder="' + (PR.on ? pt('findP') : 'Part of the name or code') + '" autocomplete="off" style="margin-bottom:12px"><div class="sh" id="pl"></div></div>';
+  app().innerHTML = topBar(PR.on ? pt('whichP') : 'Which party?', F.fair.name, '<button type="button" class="lnk" id="pback" aria-label="Back">' + ico('back') + '</button>') +
+    '<div class="wrap"><div class="fq"><input class="in" id="pq" placeholder="' + (PR.on ? pt('findP') : 'Part of the name or code') + '" autocomplete="off">' + (PR.on ? '' : '<button type="button" class="chip" id="ptest" aria-pressed="false">Test order</button>') + '</div><div class="sh" id="pl"></div></div>';
   pill(); if ($('ptest')) $('ptest').onclick = e => { test = !test; e.target.setAttribute('aria-pressed', test); if (test) toast('Test order: it counts nowhere'); };
   const show = () => {
     const q = $('pq').value.trim().toUpperCase();
     const L = F.parties.filter(p => !q || String(p[1]).toUpperCase().includes(q) || String(p[0]).toUpperCase().includes(q))
       .sort((a, b) => ((b[3] === me) - (a[3] === me)) || (b[4] - a[4]) || String(a[1]).localeCompare(String(b[1]))).slice(0, 50);
-    $('pl').innerHTML = L.length ? L.map(p => { const bk = PR.on ? 0 : bookedOf(p[0]); return '<button type="button" class="row" data-c="' + esc(p[0]) + '"><span class="m"><b>' + esc(p[1]) + '</b><span class="xs mut">' + esc(p[0]) + (PR.on || p[3] === me ? '' : ' · ' + esc(p[3] || '')) + '</span></span>' + (PR.on ? '' : '<span class="r"><b>' + (bk ? fmt(bk) : p[4] ? '0' : '') + '</b><span class="xs mut">' + (p[4] ? 'of ' + fmt(p[4]) : bk ? 'booked' : '') + '</span></span>') + '</button>'; }).join('') : '<p class="mut sm">' + (PR.on ? pt('noP') : 'No party matches.') + '</p>';
+    $('pl').innerHTML = L.length ? L.map(p => { const bk = PR.on ? 0 : bookedOf(p[0]); return '<button type="button" class="row" data-c="' + esc(p[0]) + '"><span class="m"><b>' + esc(p[1]) + '</b><span class="xs mut">' + esc(p[0]) + (PR.on || p[3] === me ? '' : ' · ' + esc(p[3] || '')) + '</span></span>' + (PR.on ? '' : '<span class="r sm mut">' + (bk ? '<b>' + fmt(bk) + '</b>' : p[4] ? '0' : '') + (p[4] ? ' of ' + fmt(p[4]) : bk ? ' pcs' : '') + '</span>') + '</button>'; }).join('') : '<p class="mut sm">' + (PR.on ? pt('noP') : 'No party matches.') + '</p>';
     $('pl').querySelectorAll('[data-c]').forEach(b => b.onclick = () => { const p = F.parties.find(x => x[0] === b.dataset.c);
       if (PR.on) { S.ord = { pid: 'PRAC' + pid(), prac: card.no, card: card.card, day: card.day, code: p[0], party: p[1], test: true, lines: [], cur: null, started: card.t, boOk: {} }; UNDO = []; keepOrd(); return orderScreen(); }
       S.ord = { pid: pid(), fair: F.fair.name, code: p[0], party: p[1], exec: p[3], test: test, lines: [], cur: null, started: Date.now(), boOk: {} }; UNDO = []; keepOrd(); orderScreen(); });
@@ -366,13 +376,13 @@ async function board() {
   S.view = 'board'; const draw = async () => { if (S.view !== 'board') return; const box = $('bbox'); if (!box) return;
     try { const d = await call('api_fr3Board', S.F.fair.name), T = d.tot, pc = T.target ? Math.round(100 * T.pcs / T.target) : 0, F = d.full;
       const tb = (h, rows) => '<table class="t"><thead><tr>' + h.map((x, i) => '<th' + (i ? ' class="n"' : '') + '>' + x + '</th>').join('') + '</tr></thead><tbody>' + (rows.join('') || '<tr><td class="mut" colspan="' + h.length + '">Nothing yet.</td></tr>') + '</tbody></table>';
-      box.innerHTML = '<p class="xs mut">Updated ' + esc(d.at) + ' · every minute</p><div class="bt"><div><span>Booked</span><b>' + fmt(T.pcs) + '</b><span>' + (T.target ? 'of ' + fmt(T.target) + ' · ' + pc + '%' : 'pcs') + '</span></div>' + (F ? '<div><span>MRP value</span><b>' + rs(T.rs) + '</b><span>' + fmt(T.orders) + ' orders</span></div>' : '') + '<div><span>Parties</span><b>' + fmt(T.parties) + '</b><span>ordered</span></div><div><span>Today</span><b>' + fmt(T.today) + '</b><span>pcs</span></div></div>' +
-        (T.target ? '<div class="meter ' + (pc >= 100 ? 'grn' : '') + '"><i style="width:' + Math.min(100, pc) + '%"></i></div>' : '') +
-        (F || d.ex.length > 1 ? '<div class="sh" style="padding-bottom:12px"><h3>By salesman</h3>' + tb(['Salesman', 'Target', 'Booked'].concat(F ? ['₹'] : []), d.ex.map(e => '<tr><td>' + esc(e[0]) + '</td><td class="n">' + fmt(e[1]) + '</td><td class="n"><b>' + fmt(e[2]) + '</b></td>' + (F ? '<td class="n">' + fmt(e[3]) + '</td>' : '') + '</tr>')) + '</div>' : '') +
-        '<div class="sh" style="padding-bottom:12px"><h3>Parties</h3>' + tb(['Party', 'Target', 'Booked', 'Today'], d.parties.slice(0, 200).map(p => '<tr><td>' + esc(p[1]) + '</td><td class="n">' + (p[3] ? fmt(p[3]) : '–') + '</td><td class="n"><b>' + fmt(p[4]) + '</b></td><td class="n">' + (p[6] ? fmt(p[6]) : '') + '</td></tr>')) + '</div>' +
-        '<div class="sh" style="padding-bottom:12px"><h3>By category</h3>' + tb(['Category', 'Pcs'].concat(F ? ['₹'] : []), d.cats.map(c => '<tr><td>' + esc(c[0]) + '</td><td class="n">' + fmt(c[1]) + '</td>' + (F ? '<td class="n">' + fmt(c[2]) + '</td>' : '') + '</tr>')) + '</div>' +
-        '<div class="sh" style="padding-bottom:12px"><h3>Top designs</h3>' + tb(['Design', 'Parties', 'Pcs'], d.top.map(x => '<tr><td><b>' + esc(x[0]) + '</b> <span class="xs mut">' + esc(x[1]) + '</span></td><td class="n">' + x[3] + '</td><td class="n">' + fmt(x[2]) + '</td></tr>')) + '</div>' +
-        (d.low.length ? '<div class="sh" style="padding-bottom:12px"><h3>Sizes running out</h3>' + tb(['Design', 'Out', '2 or less'], d.low.map(x => { const b = /TROUSER|DENIM|JEAN/i.test(x[1]), nm = i => b ? WZ[i] : SZ[i]; return '<tr><td><b>' + esc(x[0]) + '</b> <span class="xs mut">' + esc(x[1]) + '</span></td><td class="n warn">' + x[2].map(nm).join(' ') + '</td><td class="n">' + x[3].map(nm).join(' ') + '</td></tr>'; })) + '</div>' : '');
+      box.innerHTML = '<div class="sh"><div class="bt"><div><span>Booked</span><b>' + fmt(T.pcs) + '</b><span>' + (T.target ? 'of ' + fmt(T.target) + ' · ' + pc + '%' : 'pcs') + '</span></div>' + (F ? '<div><span>MRP value</span><b>' + rs(T.rs) + '</b><span>' + fmt(T.orders) + ' orders</span></div>' : '') + '<div><span>Parties</span><b>' + fmt(T.parties) + '</b><span>ordered</span></div><div><span>Today</span><b>' + fmt(T.today) + '</b><span>pcs</span></div></div>' +
+        (T.target ? '<div class="meter ' + (pc >= 100 ? 'grn' : '') + '"><i style="width:' + Math.min(100, pc) + '%"></i></div>' : '') + '<p class="xs mut" style="margin:8px 0 10px">Updated ' + esc(d.at) + '</p></div>' +
+        (F || d.ex.length > 1 ? fold('b1', 'By salesman', fmt(d.ex.length), tb(['Salesman', 'Target', 'Booked'].concat(F ? ['₹'] : []), d.ex.map(e => '<tr><td>' + esc(e[0]) + '</td><td class="n">' + fmt(e[1]) + '</td><td class="n"><b>' + fmt(e[2]) + '</b></td>' + (F ? '<td class="n">' + fmt(e[3]) + '</td>' : '') + '</tr>')), 1) : '') +
+        fold('b2', 'Parties', fmt(d.parties.length), tb(['Party', 'Target', 'Booked', 'Today'], d.parties.slice(0, 200).map(p => '<tr><td>' + esc(p[1]) + '</td><td class="n">' + (p[3] ? fmt(p[3]) : '–') + '</td><td class="n"><b>' + fmt(p[4]) + '</b></td><td class="n">' + (p[6] ? fmt(p[6]) : '') + '</td></tr>')), !(F || d.ex.length > 1)) +
+        fold('b3', 'By category', fmt(d.cats.length), tb(['Category', 'Pcs'].concat(F ? ['₹'] : []), d.cats.map(c => '<tr><td>' + esc(c[0]) + '</td><td class="n">' + fmt(c[1]) + '</td>' + (F ? '<td class="n">' + fmt(c[2]) + '</td>' : '') + '</tr>'))) +
+        fold('b4', 'Top designs', fmt(d.top.length), tb(['Design', 'Parties', 'Pcs'], d.top.map(x => '<tr><td><b>' + esc(x[0]) + '</b> <span class="xs mut">' + esc(x[1]) + '</span></td><td class="n">' + x[3] + '</td><td class="n">' + fmt(x[2]) + '</td></tr>'))) +
+        (d.low.length ? fold('b5', 'Sizes running out', fmt(d.low.length), tb(['Design', 'Out', '2 or less'], d.low.map(x => { const b = /TROUSER|DENIM|JEAN/i.test(x[1]), nm = i => b ? WZ[i] : SZ[i]; return '<tr><td><b>' + esc(x[0]) + '</b> <span class="xs mut">' + esc(x[1]) + '</span></td><td class="n warn">' + x[2].map(nm).join(' ') + '</td><td class="n">' + x[3].map(nm).join(' ') + '</td></tr>'; }))) : '');
     } catch (e) { box.innerHTML = '<p class="warn">' + esc(S.net ? e.message : 'The live board needs the internet.') + '</p>'; }
     clearTimeout(S.bT); S.bT = setTimeout(draw, TEST ? 3000 : 60000); };
   app().innerHTML = topBar('Live board', S.F.fair.name, '<button type="button" class="lnk" id="bback" aria-label="Back">' + ico('back') + '</button>') + '<div class="wrap" id="bbox"><div class="skel b"></div></div>';
@@ -392,10 +402,10 @@ function sheetOf(X, rows, widths) {   // house style: navy bold header, thin bor
 const TPL_HEAD = ['Design', 'Source', 'Group', 'Fit', 'MRP', 'Total pcs', 'Size ratio', 'S 28', 'M 30', 'L 32', 'XL 34', '2XL 36', '3XL 38', '4XL 40', '5XL 42', '6XL 44', 'Extra pcs (number, or Yes = no limit)'];
 async function office(tab) {
   S.view = 'office'; const u = S.sess.user;
-  const tabs = (u.ofc ? [['stock', 'Fair stock'], ['up', 'Upload'], ['wh', 'From warehouse']] : []).concat([['ph', 'Phones'], ['px', 'Pratham Excel']]);
+  const tabs = (u.ofc ? [['stock', 'Stock'], ['up', 'Upload'], ['wh', 'Warehouse']] : []).concat([['ph', 'Phones'], ['px', 'Excel']]);
   if (!u.ofc && ['stock', 'up', 'wh'].includes(tab)) tab = 'ph';
   app().innerHTML = topBar('Office', S.F ? S.F.fair.name : '', '<button type="button" class="lnk" id="fback" aria-label="Back">' + ico('back') + '</button>') +
-    '<div class="tabs">' + tabs.map(t => '<button type="button" class="chip" data-t="' + t[0] + '" aria-pressed="' + (t[0] === tab) + '">' + t[1] + '</button>').join('') + '</div><div class="wrap" id="obox"><div class="skel b"></div></div>';
+    '<div class="tabs t5">' + tabs.map(t => '<button type="button" class="chip" data-t="' + t[0] + '" aria-pressed="' + (t[0] === tab) + '">' + t[1] + '</button>').join('') + '</div><div class="wrap" id="obox"><div class="skel b"></div></div>';
   pill(); $('fback').onclick = home; document.querySelectorAll('[data-t]').forEach(b => b.onclick = () => office(b.dataset.t));
   const box = $('obox');
   try {
@@ -418,9 +428,9 @@ function ofcStock(box) {
   box.innerHTML = '<div class="band sm"><b>' + tot.length + '</b> designs · <b>' + fmt(pcs) + '</b> pcs · PO ' + tot.filter(w => sum(w.po)).length + ' · WH ' + tot.filter(w => sum(w.wh)).length + ' · as order ' + tot.filter(w => w.ao).length + (S.Wdirty ? ' · <span class="warn">changes not saved</span>' : '') + '</div>' +
     '<input class="in" id="oq" placeholder="Find a design or group" value="' + esc(S.ofcQ || '') + '"><div class="chips" style="margin:8px 0">' + ['All', 'PO', 'WH', 'As order', 'Extra'].map(c => '<button type="button" class="chip" data-f="' + c + '" aria-pressed="' + (c === f) + '">' + c + '</button>').join('') + '</div>' +
     '<button type="button" class="btn" id="osave" style="margin-bottom:10px">Save fair stock…</button>' +
-    '<div class="card" style="padding:4px 10px">' + (L.slice(0, 300).map(w => '<div class="rv" style="padding:8px 0;display:flex;gap:8px;align-items:center"><div style="flex:1;min-width:0"><b>' + esc(w.d) + '</b> <span class="xs mut">' + esc(w.g) + ' · ' + esc(w.fit) + ' · ' + rs(w.mrp) + '</span>' +
+    '<div class="card" style="padding:4px 10px">' + (S.ofc.ex && L.length ? '<p class="xs mut xh">Extra pcs</p>' : '') + (L.slice(0, 300).map(w => '<div class="rv" style="padding:8px 0;display:flex;gap:8px;align-items:center"><div style="flex:1;min-width:0"><b>' + esc(w.d) + '</b> <span class="xs mut">' + esc(w.g) + ' · ' + esc(w.fit) + ' · ' + rs(w.mrp) + (w.core ? ' · core' : '') + '</span>' +
       '<div class="xs">' + esc(srcOf(w)) + ' · ' + (w.ao && !sum(w.po) && !sum(w.wh) ? 'no limit' + (w.ratio ? ' · ratio ' + esc(w.ratio) : '') : fmt(sum(w.po) + sum(w.wh)) + ' pcs · ' + w.po.map((v, i) => v + w.wh[i] ? SZ[i] + (v + w.wh[i]) : '').filter(Boolean).join(' ')) + '</div></div>' +
-      (S.ofc.ex ? '<label class="xs" style="display:grid;gap:2px;text-align:center">' + (w.core ? 'Core: extra pcs' : 'Extra pcs') + '<input type="number" inputmode="numeric" min="0" data-xn="' + esc(w.d) + '" value="' + (w.xn || '') + '" placeholder="' + (w.core || w.extra ? 'no limit' : '0') + '" style="width:76px;border:1px solid var(--grey);border-radius:8px;padding:6px;font-size:15px;text-align:right"></label>'
+      (S.ofc.ex ? '<input type="number" inputmode="numeric" min="0" data-xn="' + esc(w.d) + '" value="' + (w.xn || '') + '" placeholder="' + (w.core || w.extra ? 'no limit' : '0') + '" aria-label="Extra pcs of ' + esc(w.d) + '" style="flex:none;width:76px;min-height:44px;border:1px solid var(--grey);border-radius:10px;padding:6px;font-size:15px;text-align:right">'
         : '<span class="xs mut">' + (w.xn ? 'extra ' + w.xn + ' pcs' : w.core || w.extra ? 'extra: no limit' : '') + '</span>') +
       '<button type="button" class="lnk xs" data-rm="' + esc(w.d) + '" aria-label="Remove ' + esc(w.d) + '">✕</button></div>').join('') || '<p class="mut sm">No designs.</p>') + (L.length > 300 ? '<p class="xs mut">First 300 shown: type to find.</p>' : '') + '</div>';
   $('oq').oninput = e => { S.ofcQ = e.target.value; clearTimeout(S.oqT); S.oqT = setTimeout(() => { ofcStock(box); const i = $('oq'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }, 250); };
@@ -446,8 +456,8 @@ async function ofcSave(box) {
   } catch (e) { b.disabled = false; b.textContent = 'Save fair stock…'; toast(e.message); }
 }
 function ofcUpload(box) {
-  box.innerHTML = '<div class="sh" style="padding-bottom:12px"><h3>1 · Template</h3><p class="sm mut">Design, Source (PO / As order), Group, Fit, MRP, Total pcs and Size ratio (1:2:2:1:1), or the pieces per size. Extra order: Yes to allow booking past the balance.</p><button type="button" class="btn ghost" id="utpl">Download the template</button></div>' +
-    '<div class="sh" style="padding-bottom:12px"><h3>2 · Upload the filled Excel</h3><input type="file" id="ufile" accept=".xlsx,.xls,.csv" style="margin:8px 0"><label class="sm" style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="urep" checked> Replace the uploaded part of the list (PO and as order); warehouse picks stay</label><div id="uprev"></div></div>';
+  box.innerHTML = '<div class="sh" style="padding-bottom:12px"><h3>1 · Template</h3><button type="button" class="btn ghost" id="utpl" style="margin-top:8px">Download the template</button><details class="fold2"><summary>What goes in each column</summary><p class="sm mut" style="margin:0 0 4px">Design, Source (PO / As order), Group, Fit, MRP, Total pcs and Size ratio (1:2:2:1:1), or the pieces per size. Extra order: Yes to allow booking past the balance.</p></details></div>' +
+    '<div class="sh" style="padding-bottom:12px"><h3>2 · Filled Excel</h3><label class="btn fil" style="margin:8px 0">Choose the file<input type="file" id="ufile" accept=".xlsx,.xls,.csv"></label><label class="sm" style="display:flex;gap:10px;align-items:center;min-height:44px"><input type="checkbox" id="urep" checked><span>Replace what was uploaded before<br><span class="xs mut">Warehouse picks stay</span></span></label><div id="uprev"></div></div>';
   $('utpl').onclick = async () => { try { const X = await xlsx(), wb = X.utils.book_new();
     X.utils.book_append_sheet(wb, sheetOf(X, [TPL_HEAD, ['CQ792688', 'PO', 'LEGEND', 'SLIM', 1495, 72, '1:2:2:1', '', '', '', '', '', '', '', '', '', ''], ['RS510233', 'As order', 'CORPORATE', 'REGULAR', 1295, '', '1:2:2:1:1', '', '', '', '', '', '', '', '', '', 'Yes']], [12, 10, 14, 10, 8, 10, 12, 6, 6, 6, 6, 6, 6, 6, 6, 6, 16]), 'Fair stock');
     X.writeFile(wb, 'Fair stock template.xlsx'); } catch (e) { toast(e.message); } };
@@ -483,10 +493,10 @@ function ofcUpload(box) {
 }
 function ofcWh(box) {
   const O = S.ofc, W = S.W, q = (S.whQ || '').toUpperCase(), L = O.wh.filter(x => !q || x[0].includes(q) || String(x[1]).toUpperCase().includes(q));
-  box.innerHTML = '<div class="band sm">Our warehouse, fresh stock only' + (O.asOn ? ' · Pratham stock as on ' + esc(O.asOn) : '') + (O.gd ? '' : ' · <span class="warn">this stock file has no godown: assorted cannot be left out</span>') + '. Tick a design and set the pieces to take to the fair.</div>' +
-    '<input class="in" id="wq" placeholder="Find a design or group" value="' + esc(S.whQ || '') + '"><p class="xs mut" style="margin:8px 0">' + L.length + ' designs · taking ' + Object.values(W).filter(w => sum(w.wh)).length + '</p>' +
+  box.innerHTML = '<div class="band sm">Fresh stock' + (O.asOn ? ' as on ' + esc(O.asOn) : '') + ' · <b>' + L.length + '</b> designs · taking <b>' + Object.values(W).filter(w => sum(w.wh)).length + '</b>' + (O.gd ? '' : ' · <span class="warn">this stock file has no godown: assorted cannot be left out</span>') + '</div>' +
+    '<input class="in" id="wq" placeholder="Find a design or group" value="' + esc(S.whQ || '') + '" style="margin-bottom:10px">' +
     '<div class="card" style="padding:4px 10px">' + L.slice(0, 200).map(x => { const w = W[x[0]], on = !!(w && sum(w.wh));
-      return '<div style="border-bottom:1px solid var(--line);padding:8px 0"><label style="display:flex;gap:8px;align-items:center"><input type="checkbox" data-w="' + esc(x[0]) + '"' + (on ? ' checked' : '') + '><span style="flex:1"><b>' + esc(x[0]) + '</b> <span class="xs mut">' + esc(x[1]) + ' · ' + esc(x[2]) + ' · ' + rs(x[3]) + (x[5] ? ' · core' : '') + '</span><br><span class="xs">fresh ' + fmt(sum(x[4])) + ': ' + x[4].map((v, i) => v ? SZ[i] + v : '').filter(Boolean).join(' ') + '</span></span></label>' +
+      return '<div style="border-bottom:1px solid var(--line);padding:6px 0"><label style="display:flex;gap:8px;align-items:center;min-height:44px"><input type="checkbox" data-w="' + esc(x[0]) + '"' + (on ? ' checked' : '') + '><span style="flex:1"><b>' + esc(x[0]) + '</b> <span class="xs mut">' + esc(x[1]) + ' · ' + esc(x[2]) + ' · ' + rs(x[3]) + (x[5] ? ' · core' : '') + '</span><br><span class="xs">fresh ' + fmt(sum(x[4])) + ': ' + x[4].map((v, i) => v ? SZ[i] + v : '').filter(Boolean).join(' ') + '</span></span></label>' +
         (on ? '<div class="lf" style="margin-top:6px">' + x[4].map((v, i) => v ? '<label>' + SZ[i] + ' (max ' + v + ')<input type="number" inputmode="numeric" min="0" max="' + v + '" data-wz="' + esc(x[0]) + '" data-i="' + i + '" value="' + (w.wh[i] || 0) + '"></label>' : '').join('') + '</div>' : '') + '</div>'; }).join('') +
     (L.length > 200 ? '<p class="xs mut">First 200 shown: type to find.</p>' : '') + '</div><button type="button" class="btn" id="wdone">Done: back to the fair stock list</button>';
   $('wq').oninput = e => { S.whQ = e.target.value; clearTimeout(S.wqT); S.wqT = setTimeout(() => { ofcWh(box); const i = $('wq'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }, 250); };
@@ -503,12 +513,12 @@ async function phones(box) {
       $('phl').innerHTML = L.length ? '<table class="t"><thead><tr><th>Who</th><th>Last seen</th><th>Last send</th><th class="n">Waiting</th></tr></thead><tbody>' + L.map(p => '<tr><td><b>' + esc(p.name) + '</b><div class="xs mut">' + esc(p.ph) + ' · app ' + esc(p.v) + (p.open ? ' · order open ' + p.open + ' pcs' : '') + '</div></td><td class="xs">' + esc(p.seen) + '</td><td class="xs">' + esc(p.sent || '–') + '</td><td class="n">' +
         (p.q ? '<span class="tag amb">' + p.q + ' waiting</span>' : '<span class="tag ao">0</span>') + '</td></tr>').join('') + '</tbody></table>' : '<p class="mut sm">No phone has checked in yet today.</p>';
     } catch (e) { $('phl').innerHTML = '<p class="warn sm">' + esc(e.message) + '</p>'; } };
-  box.innerHTML = '<p class="sm mut">Each fair phone checks in every 20 seconds while it has internet. Waiting = orders kept on that phone, not yet sent.</p><div id="phl"><div class="skel b"></div></div>';
+  box.innerHTML = '<div id="phl"><div class="skel b"></div></div>';
   await draw(); clearInterval(S.phT); S.phT = setInterval(() => { if (S.view === 'office' && $('phl')) draw(); else clearInterval(S.phT); }, T.bal);
 }
 async function pratham(box) {
   const fair = S.F ? S.F.fair.name : '';
-  box.innerHTML = '<div class="sh" style="padding-bottom:12px"><h3>Pratham Excel</h3><p class="sm mut">Every saved order line with its mark: stock, extra booking, extra booking (core), back-order, as order. One sheet with all lines and one sheet per mark.</p><button type="button" class="btn" id="pxgo"' + (fair ? '' : ' disabled') + '>Download for ' + esc(fair || 'the fair') + '</button></div>';
+  box.innerHTML = '<div class="sh" style="padding-bottom:12px"><h3>Orders for Pratham</h3><button type="button" class="btn" id="pxgo" style="margin-top:8px"' + (fair ? '' : ' disabled') + '>Download for ' + esc(fair || 'the fair') + '</button><details class="fold2"><summary>What is in the Excel</summary><p class="sm mut" style="margin:0 0 4px">Every saved order line with its mark: stock, extra booking, extra booking (core), back-order, as order. One sheet with all lines and one sheet per mark.</p></details></div>';
   $('pxgo').onclick = async () => { const b = $('pxgo'); b.disabled = true; b.textContent = 'Preparing…';
     try {
       const [X, r] = await Promise.all([xlsx(), call('api_fapPratham', fair)]), head = ['Order', 'Date', 'Party code', 'Party', 'Salesman', 'Design', 'Group', 'Fit', 'MRP'].concat(SZ.map((s, i) => s + ' ' + WZ[i]), ['Pcs', 'Mark', 'Source', 'Ratio']);

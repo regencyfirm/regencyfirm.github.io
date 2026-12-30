@@ -4,7 +4,7 @@
    Less busy: his balance, one button for today, what is still to type; the rest folded.
    Loaded before app.js; uses its helpers when called. */
 'use strict';
-document.head.insertAdjacentHTML('beforeend', '<style>' + [
+document.getElementById('css').insertAdjacentHTML('beforebegin', '<style>' + [
   '.tvl{width:100%;text-align:left;display:flex;align-items:center;gap:8px;min-height:54px;padding:0 14px}.tvl h3{flex:1;min-width:0}.tvl .ic{color:var(--mut);width:18px;height:18px}.tvl .fv{font-size:14px;font-weight:700}',
   '.tva{display:grid;grid-template-columns:minmax(64px,auto) 1fr;gap:6px 10px;align-items:center;border-top:1px solid var(--line);padding:7px 0}.tva label{font-weight:700;font-size:15px}.tvi{display:flex;gap:6px}.tvi .in{flex:1;min-width:0;padding:9px 12px;font-size:18px;font-weight:700}.tvq{flex:none;min-width:58px;min-height:44px;border-radius:12px;background:var(--band);color:var(--navy);font-weight:700}',
   '.tvp{grid-column:2;display:flex;flex-wrap:wrap;gap:8px;align-items:center}.tvp[hidden],.tvw[hidden]{display:none}.tvb{min-height:44px;border:1.5px dashed var(--navy);border-radius:12px;color:var(--navy);font-weight:600;font-size:14px;padding:6px 12px;display:inline-flex;align-items:center;gap:6px;cursor:pointer;background:#fff}.tvt{display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:12px;overflow:hidden}.tvt img{width:44px;height:44px;object-fit:cover;display:block}.tvt .tvn{min-height:44px;padding:0 0 0 12px;font-weight:600;font-size:14px;display:inline-flex;align-items:center}.tvw{grid-column:2;margin:0;font-size:12px;font-weight:600;color:var(--amb)}',

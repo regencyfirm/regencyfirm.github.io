@@ -5,7 +5,7 @@
    account, so a lost phone carries no IDs. The phone's copy is wiped on sign-out and after 5 days without use.
    Server: Fmp.js in the Regency app (api_fmp* through the main app's doPost, plain-text POSTs). */
 'use strict';
-const VER = '2026-12-29b';
+const VER = '2026-12-30b';
 const Q = new URLSearchParams(location.search);
 const API = Q.get('api') || 'https://script.google.com/macros/s/AKfycbwoCvLVjMpwo2BGd6uI_JyBPwTSpCSXsK3ePJZ4EWqN51uE-QhdabSFTRNRWLPjGd0Jbw/exec';
 const IDLE = 5 * 864e5;                  // 5 days without use = the phone forgets everything
@@ -95,6 +95,9 @@ document.head.insertAdjacentHTML('beforeend', '<style>' + [
   '.g2{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:0 0 12px}.shf{background:#fff;border-radius:16px;min-height:104px;padding:13px 14px;text-align:left;display:flex;flex-direction:column;justify-content:space-between;gap:10px;box-shadow:0 1px 2px rgba(18,18,18,.05)}.shf .tp{display:flex;justify-content:space-between;align-items:center;color:var(--navy)}.shf .n{font-size:15px;font-weight:700;font-variant-numeric:tabular-nums}.shf .nm{font-size:15px;font-weight:600;line-height:1.25;overflow-wrap:anywhere}',
   '.star{display:grid;place-items:center}.star[aria-pressed=true] .ic{fill:currentColor}.k{height:48px;border-radius:12px}.path{border:0;margin:12px 0 4px;padding:0 2px;font-size:13px;color:var(--ink)}',
   '.nav button svg{padding:3px 14px;width:50px;height:28px;border-radius:999px}.nav button[aria-current=page] svg{background:#ecebf8;stroke-width:2}.nav button{gap:1px;padding:5px 2px;min-height:50px}',
+  /* calmer (owner 30 Dec, g13): Guide on the bar, one line for how fresh the list is, one line under each name, lower tiles */
+  '.gdb{flex:none;font-size:13px;padding:8px 2px}.top{gap:6px}.top .t .lg{font-size:18px}.asof{display:block;margin:-10px 0 0}.asof .lnk{display:flex;align-items:center;gap:6px;width:100%;color:var(--mut);font-weight:500;text-align:left;padding:0 2px}.asof .ic{width:15px;height:15px;margin:0;color:var(--navy)}.asof b{color:var(--amb)}',
+  '.du{font-weight:700}.du.red{color:var(--deep)}.du.amb{color:var(--amb)}.row .m .du,.dr a .m .du{display:inline;font-size:12px;font-weight:700}.shf{min-height:78px;padding:10px 12px;gap:6px}.tl{min-height:56px}',
   '@media (min-width:700px){.g2{grid-template-columns:repeat(3,1fr)}}@media (prefers-reduced-motion:no-preference){.modal .box{animation:up .22s cubic-bezier(.16,1,.3,1)}@keyframes up{from{transform:translateY(28px)}}}',
 ].join('') + '</style>');
 
@@ -104,7 +107,7 @@ const IC = {
   dates: '<path d="M4 6h16v14H4zM4 10h16M8 3v4M16 3v4"/><path d="M9 15l2 2 4-4"/>'
 };
 const GI = {   // drawn icons, one line weight
-  dots: '<circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/>', back: '<path d="M15 5l-7 7 7 7"/>', find: '<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/>', star: '<path d="M12 3.800l2.5 5.2 5.7.8-4.1 4 1 5.7-5.1-2.7-5.1 2.7 1-5.7-4.1-4 5.7-.8z"/>',
+  ref: '<path d="M19 8a8 8 0 1 0 1 6M20 4v5h-5"/>', dots: '<circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/>', back: '<path d="M15 5l-7 7 7 7"/>', find: '<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/>', star: '<path d="M12 3.800l2.5 5.2 5.7.8-4.1 4 1 5.7-5.1-2.7-5.1 2.7 1-5.7-4.1-4 5.7-.8z"/>',
   house: '<path d="M4 11l8-7 8 7v9H4z"/><path d="M10 20v-5h4v5"/>', car: '<path d="M4 16v-4l2-5h12l2 5v4zM4 12h16"/><circle cx="7.5" cy="17" r="1.8"/><circle cx="16.5" cy="17" r="1.8"/>', shield: '<path d="M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z"/><path d="M9 12l2 2 4-4"/>',
   heart: '<path d="M12 20S4 15 4 9.500A4 4 0 0 1 12 8a4 4 0 0 1 8 1.500C20 15 12 20 12 20z"/>', cap: '<path d="M3 9l9-4 9 4-9 4z"/><path d="M7 11v5c3 2 7 2 10 0v-5"/>', bank: '<path d="M4 9l8-5 8 5zM5 20h14M7 9v8M12 9v8M17 9v8"/>', id: '<path d="M4 6h16v12H4z"/><circle cx="9" cy="11" r="2"/><path d="M6.5 16c.5-1.5 4.5-1.5 5 0M14 10h4M14 13h4"/>', land: '<path d="M4 19l5-11 4 7 2-3 5 7z"/>'
 };
@@ -113,14 +116,19 @@ const shelfIcon = n => /vehicle|car\b|bike/i.test(n) ? 'car' : /insur|polic|medi
 const NAMES = { home: 'Home', papers: 'Papers', dates: 'Renewals' };
 const app = () => $('app');
 function topBar(title, sub, left) {
-  return '<div class="top">' + (left || '<img class="logo" src="icons/icon-192.png" alt="">') + '<div class="t"><b>' + esc(title) + '</b>' + (sub ? '<small>' + esc(sub) + '</small>' : '') + '</div>' +
-    (S.net || S.tab === 'sos' ? '' : '<span class="off">Offline</span>') + '<button type="button" class="lnk" id="tmore" aria-label="More">' + ico('dots') + '</button></div>';
+  return '<div class="top">' + (left || '<img class="logo" src="icons/icon-192.png" alt="">') + '<div class="t"><b' + (String(title).length > 13 ? ' class="lg"' : '') + '>' + esc(title) + '</b>' + (sub ? '<small>' + esc(sub) + '</small>' : '') + '</div>' +
+    (S.net || S.tab !== 'add' ? '' : '<span class="off">Offline</span>') + '<button type="button" class="lnk gdb" id="tgd">Guide</button><button type="button" class="lnk" id="tmore" aria-label="More">' + ico('dots') + '</button></div>';
 }
 function nav() {
   const n = attention().length;
   return '<nav class="nav">' + ['home', 'papers', 'dates'].map(k => '<button type="button" data-tab="' + k + '"' + (S.tab === k ? ' aria-current="page"' : '') + '><svg viewBox="0 0 24 24" aria-hidden="true">' + IC[k] + '</svg>' + NAMES[k] +
     (k === 'dates' && n ? '<span class="dot">' + n + '</span>' : '') + '</button>').join('') + '</nav>';
 }
+/* Guide on the top bar of every screen (owner 30 Dec): its words sit in guide.js, read on the first tap only */
+document.addEventListener('click', e => {
+  if (!e.target.closest || !e.target.closest('#tgd') || document.querySelector('.modal')) return; if (window.gdOpen) return window.gdOpen();
+  const s = document.createElement('script'); s.src = 'guide.js'; s.onload = () => window.gdOpen(); s.onerror = () => { s.remove(); toast('The guide opens when the signal is back.'); }; document.head.appendChild(s);
+});
 let toastT;
 function toast(msg) { const old = document.querySelector('.toast'); if (old) old.remove(); clearTimeout(toastT);
   const d = document.createElement('div'); d.className = 'toast'; d.setAttribute('role', 'status'); d.textContent = msg; document.body.appendChild(d); toastT = setTimeout(() => d.remove(), 2800); }
@@ -135,11 +143,11 @@ const D = () => S.D || { shelves: [], docs: [], pins: [], exp: {}, ren: [] };
 const docById = id => D().docs.find(d => d[0] === id);
 const shelfOf = i => D().shelves.find(s => s[0] === i);
 const soonDays = () => { const x = D(); return x.soon && x.today ? Math.max(1, dayDiff(x.soon, x.today)) : 30; };
-function dueTag(d) {
+function dueTag(d) {   // in words, in the line under the name (the date box beside it has the colour too)
   if (!d) return ''; const n = dayDiff(d, today());
-  if (n < 0) return '<span class="tag red">Overdue · ' + esc(dmy(d)) + '</span>';
-  if (n <= soonDays()) return '<span class="tag amb">' + (n === 0 ? 'Due today' : 'Due in ' + n + ' day' + (n === 1 ? '' : 's')) + '</span>';
-  return '<span class="tag grn">' + esc(dmy(d)) + '</span>';
+  if (n < 0) return '<b class="du red">Overdue' + (String(d).slice(0, 4) === today().slice(0, 4) ? '' : ' since ' + esc(dmy(d))) + '</b> · ';
+  if (n <= soonDays()) return '<b class="du amb">' + (n === 0 ? 'Due today' : 'Due in ' + n + ' day' + (n === 1 ? '' : 's')) + '</b> · ';
+  return esc(dmy(d)) + ' · ';
 }
 function dateBox(d) {   // the day and month, red once it has passed, amber when it is near
   const m = /^(\d{4})-(\d\d)-(\d\d)/.exec(String(d || '')); if (!m) return '<span class="dt">' + ico('dates') + '</span>'; const n = dayDiff(m[0], today());
@@ -163,8 +171,7 @@ function docRow(d, opt) {
   opt = opt || {}; const e = (D().exp || {})[d[0]], sh = shelfOf(d[3]), pinned = D().pins.indexOf(d[0]) >= 0;
   const rep = r => r && r.rep && r.rep !== 'Once' ? 'repeats ' + r.rep.toLowerCase() : '', sub = opt.item ? [base(d[1]), rep(opt.ren)].filter(Boolean).join(' · ') : [opt.noShelf ? '' : shelfName(sh && sh[1]), opt.noPath ? '' : d[4], d[2] === 'Scan' ? 'scan' : '', d[5] ? dmy(d[5]) : ''].filter(Boolean).join(' · ');
   return '<div class="dr"><a href="' + link(d) + '" target="_blank" rel="noopener noreferrer" data-open="' + esc(d[0]) + '">' +
-    (opt.date ? dateBox(opt.date) : '<span class="k ' + kindCls(d[2]) + '">' + esc(String(d[2] || 'FILE').slice(0, 5)) + '</span>') + '<span class="m"><b>' + esc(opt.item || base(d[1])) + '</b><span class="xs mut">' + esc(sub) + '</span>' +
-    (e && e.d ? '<span style="margin-top:3px">' + dueTag(e.d) + '</span>' : '') + '</span></a>' +
+    (opt.date ? dateBox(opt.date) : '<span class="k ' + kindCls(d[2]) + '">' + esc(String(d[2] || 'FILE').slice(0, 5)) + '</span>') + '<span class="m"><b>' + esc(opt.item || base(d[1])) + '</b><span class="xs mut">' + (e && e.d ? dueTag(e.d) : '') + esc(sub) + '</span></span></a>' +
     (opt.bell ? bell(remName(d, e), e && e.d) : S.sess.user.mgr || opt.plain ? '' : '<button type="button" class="star" data-pin="' + esc(d[0]) + '" aria-pressed="' + pinned + '" aria-label="' + (pinned ? 'Unpin' : 'Pin to Home') + '">' + ico('star') + '</button>') + '</div>';
 }
 
@@ -196,7 +203,7 @@ async function wipe(msg) {   // sign-out, a refused key or 5 idle days: nothing 
   S.sess = null; S.D = null; S.rec = []; S.q = ''; S.shelf = null;
   try { await DB.clear(); } catch (e) { /* nothing kept */ }
   try { sessionStorage.removeItem('rg_b5ok'); } catch (e) { /* none */ }
-  signIn(msg || '');
+  signIn(msg || ''); backSync();
 }
 async function refresh(force) {
   if (!S.sess || S.busy || (document.hidden && !force)) return; S.busy = true; asOf(); const ep = S.ep;
@@ -210,16 +217,38 @@ const calmDraw = () => { if (S.tab !== 'add' && !document.querySelector('.modal'
 const when = t => { const m = /^(\d{4}-\d\d-\d\d)\D+(\d\d):(\d\d)/.exec(String(t || '')); return m ? (m[1] === today() ? 'today' : dmy(m[1])) + ', ' + ((+m[2] % 12) || 12) + ':' + m[3] + (+m[2] < 12 ? ' am' : ' pm') : String(t || ''); };
 function asOf() {
   const el = $('asof'); if (!el) return; const d = S.D;
-  el.innerHTML = '<span>' + (d ? 'List as of ' + esc(when(d.at)) : 'No list on this phone yet') + '</span><button type="button" class="lnk xs" id="aref">' + (S.busy ? 'Refreshing…' : S.net ? 'Refresh' : 'Offline') + '</button>';
+  el.innerHTML = '<button type="button" class="lnk xs" id="aref" title="Refresh"><span>' + (S.busy ? 'Refreshing…' : (S.net ? '' : '<b>Offline</b> · ') + (d ? 'List as of ' + esc(when(d.at)) : 'No list on this phone yet')) + '</span>' + ico('ref') + '</button>';
   $('aref').onclick = () => refresh(true);
 }
+
+/* ---------------------------------------------------------------- the phone's back button: one step back inside the app; from Home it closes the app
+   The phone's history always holds one entry for each step away from Home (a tab, a shelf, a page of 'If something happens', an open window). */
+const deep = () => !S.sess ? 0 : document.querySelectorAll('.modal').length + (S.tab === 'home' ? 0 : 1) + (S.tab === 'papers' && S.shelf != null ? 1 : 0) + (S.tab === 'sos' ? S.subs.length : 0);
+const held = () => (history.state && history.state.step) || 0;
+let backing = 0;   // the app itself is taking entries off
+function backSync() {
+  if (backing) return; const want = deep(), have = held();
+  for (let i = have + 1; i <= want; i++) history.pushState({ step: i }, '');
+  if (want < have) { backing = setTimeout(() => { backing = 0; backSync(); }, 600); history.go(want - have); }
+}
+function stepBack() {
+  const m = document.querySelectorAll('.modal'); if (m.length) return m[m.length - 1].remove();
+  if (S.tab === 'add') return leaveAdd(); if (S.tab === 'sos' && S.subs.length) return sosBack();
+  if (S.tab === 'papers' && S.shelf != null) { S.shelf = null; return draw(); }
+  go('home');
+}
+window.addEventListener('popstate', () => {
+  if (backing) { clearTimeout(backing); backing = 0; } else for (let n = deep() - held(); n > 0; n--) stepBack();
+  backSync();
+});
+new MutationObserver(backSync).observe(document.body, { childList: true });   // windows are put straight on the page
 
 /* ---------------------------------------------------------------- screens */
 function go(tab) { S.tab = tab; S.shelf = null; S.sub = null; S.subs = []; window.scrollTo(0, 0); draw(); }
 function draw() {
   if (!S.sess) return;
-  if (S.tab === 'papers' && S.shelf != null) return shelf(S.shelf);
-  ({ home: home, papers: papers, dates: dates, add: addScreen, sos: sosScreen })[S.tab]();
+  if (S.tab === 'papers' && S.shelf != null) { shelf(S.shelf); return backSync(); }
+  ({ home: home, papers: papers, dates: dates, add: addScreen, sos: sosScreen })[S.tab](); backSync();
 }
 function page(title, sub, body, left, bare) {   // bare = without the 'List as of' line
   app().innerHTML = topBar(title, sub, left) + '<div class="wrap">' + (bare ? '' : '<div class="asof" id="asof"></div>') + body + '</div>' + nav();
@@ -235,20 +264,19 @@ function home() {
   if (S.D) {
     b += '<button type="button" class="fnd" id="hfind">' + ico('find') + 'Find a paper</button><div class="two' + (S.X && !S.X.sos ? ' one' : '') + '"><button type="button" class="tl" data-tab2="add">' + ico('cam') + 'Add a paper</button>' + (S.X && !S.X.sos ? '' : '<button type="button" class="tl w" data-tab2="sos">' + ico('help') + 'If something happens</button>') + '</div><div id="obox">' + outLine() + '</div>';
     if (N.length) b += '<div class="sec"><h3>Needs attention<small>' + N.length + '</small></h3><button type="button" class="lnk sm" data-tab2="dates">All dates</button></div><div class="sh">' + A.map(x => dateRow(x, 1)).join('') + '</div>';
-    b += P.length ? '<div class="sec"><h3>Pinned<small>' + P.length + '</small></h3></div><div class="sh">' + P.map(d => docRow(d)).join('') + '</div>' : u.mgr ? '' : '<p class="sm mut" style="margin:14px 2px">Tap the star beside a paper to pin it to Home.</p>';
+    b += P.length ? '<div class="sec"><h3>Pinned<small>' + P.length + '</small></h3></div><div class="sh">' + P.map(d => docRow(d)).join('') + '</div>' : '';
     if (R.length) b += '<div class="sec"><h3>Opened lately</h3></div><div class="sh">' + R.map(d => docRow(d)).join('') + '</div>';
-    b += '<button type="button" class="obx" data-tab2="papers" style="background:#fff;color:var(--navy);margin-top:12px">' + ico('papers') + '<span class="m">All shelves</span><span class="tag nv">' + D().docs.length + ' papers</span></button>';
   }
-  page('Family papers', 'Hello ' + (u.name || ''), b);
+  page('Family papers', (u.name || '') + (S.D ? ' · ' + D().docs.length + ' papers' : ''), b);
   if ($('obx')) $('obx').onclick = outBox; if ($('hfind')) $('hfind').onclick = () => { go('papers'); $('fq').focus(); };
 }
 function dateRow(x, tap) {   // one renewal or one paper with an expiry date: the date first, then what it is
   if (x.doc) return docRow(x.doc, { date: x.d, item: x.e.item, ren: x.ren, bell: !tap });
-  const r = x.ren, el = tap ? 'button' : 'div'; return '<' + el + (tap ? ' type="button" data-tab2="dates"' : '') + ' class="row">' + dateBox(r.d) + '<div class="m"><b>' + esc(r.item) + '</b><span class="xs mut">' + esc([r.type, r.who, r.rep && r.rep !== 'Once' ? 'repeats ' + r.rep.toLowerCase() : ''].filter(Boolean).join(' · ')) + '</span><span style="margin-top:3px">' + dueTag(r.d) + '</span></div>' + (tap ? '' : bell(r.item + (r.who && r.item.indexOf(r.who.split(/\s+/)[0]) < 0 ? ' · ' + r.who.split(/\s+/)[0] : ''), r.d)) + '</' + el + '>';
+  const r = x.ren, el = tap ? 'button' : 'div'; return '<' + el + (tap ? ' type="button" data-tab2="dates"' : '') + ' class="row">' + dateBox(r.d) + '<div class="m"><b>' + esc(r.item) + '</b><span class="xs mut">' + dueTag(r.d) + esc([r.type, r.who, r.rep && r.rep !== 'Once' ? 'repeats ' + r.rep.toLowerCase() : ''].filter(Boolean).join(' · ')) + '</span></div>' + (tap ? '' : bell(r.item + (r.who && r.item.indexOf(r.who.split(/\s+/)[0]) < 0 ? ' · ' + r.who.split(/\s+/)[0] : ''), r.d)) + '</' + el + '>';
 }
 function shelfTiles() {
   const L = D().shelves.filter(s => s[2] > 0);
-  return L.length ? '<div class="g2">' + L.map(s => '<button type="button" class="shf" data-shelf="' + s[0] + '"><span class="tp">' + ico(shelfIcon(shelfName(s[1]))) + '<span class="n">' + s[2] + '<span class="xs mut"> paper' + (s[2] === 1 ? '' : 's') + '</span></span></span><span class="nm">' + esc(shelfName(s[1])) + '</span></button>').join('') + '</div>' : '<p class="empty">No papers yet.</p>';
+  return L.length ? '<div class="g2">' + L.map(s => '<button type="button" class="shf" data-shelf="' + s[0] + '" aria-label="' + esc(shelfName(s[1])) + ', ' + s[2] + ' paper' + (s[2] === 1 ? '' : 's') + '"><span class="tp">' + ico(shelfIcon(shelfName(s[1]))) + '<span class="n">' + s[2] + '</span></span><span class="nm">' + esc(shelfName(s[1])) + '</span></button>').join('') + '</div>' : '<p class="empty">No papers yet.</p>';
 }
 function papers() {
   const q = S.q.trim().toLowerCase();
@@ -272,8 +300,7 @@ function shelf(i) {
 function dates() {   // every date on one line of time: passed, next 30 days, later
   const near = soonDays(), L = allDates();
   const G = [['Overdue', x => x.d && dayDiff(x.d, today()) < 0], ['Next ' + near + ' days', x => { const n = x.d ? dayDiff(x.d, today()) : -1; return n >= 0 && n <= near; }], ['Later', x => x.d && dayDiff(x.d, today()) > near], ['No date yet', x => !x.d]];
-  const b = loading() + (S.D ? G.map(g => { const R = L.filter(g[1]); return R.length ? '<div class="sec"><h3>' + g[0] + '<small>' + R.length + '</small></h3></div><div class="sh">' + R.map(x => dateRow(x)).join('') + '</div>' : ''; }).join('') || '<p class="empty">No renewal dates yet.</p>' : '') +
-    '<p class="xs mut" style="margin-top:14px">Household renewals and papers with an expiry date. Dates are changed in the Regency app (Expiry reminders), by the owner or Mahesh.</p>';
+  const b = loading() + (S.D ? G.map(g => { const R = L.filter(g[1]); return R.length ? '<div class="sec"><h3>' + g[0] + '<small>' + R.length + '</small></h3></div><div class="sh">' + R.map(x => dateRow(x)).join('') + '</div>' : ''; }).join('') || '<p class="empty">No renewal dates yet.</p>' : '');
   page('Renewals', 'Dates only: no numbers kept', b);
 }
 function wire(root) {
@@ -322,7 +349,7 @@ async function pin(b) {
 /* ---------------------------------------------------------------- sign in / out */
 function signIn(msg) {
   S.tab = 'home';
-  app().innerHTML = '<div class="top"><img class="logo" src="icons/icon-192.png" alt=""><div class="t"><b>Regency Family</b><small>The family\'s papers and dates</small></div></div>' +
+  app().innerHTML = '<div class="top"><img class="logo" src="icons/icon-192.png" alt=""><div class="t"><b>Regency Family</b><small>The family\'s papers and dates</small></div><button type="button" class="lnk gdb" id="tgd">Guide</button></div>' +
     '<div class="wrap"><h1 style="margin:12px 0 4px">Sign in</h1><p class="mut sm">Same login ID and PIN as the Regency app. This phone keeps only the list of papers and the dates; the papers open from Drive.</p>' +
     '<label class="sm mut" for="sid">Login ID</label><input class="in" id="sid" autocomplete="username" autocapitalize="none" style="margin:4px 0 12px">' +
     '<label class="sm mut" for="spin">PIN</label><input class="in" id="spin" type="password" inputmode="numeric" autocomplete="current-password" style="margin:4px 0 16px">' +

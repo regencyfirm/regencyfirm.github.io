@@ -29,7 +29,7 @@ function ofrPage() {
   const seg = (k, t, n) => '<button type="button" class="sgb" data-ofr="' + k + '" aria-pressed="' + (on === k) + '"><span class="sgn">' + n + '</span>' + t + '</button>';
   const ago = n => n === 0 ? 'last bought today' : n === 1 ? 'last bought yesterday' : 'last bought ' + n + ' days ago';
   page('Offer today', '', (N.length ? '<div class="seg" role="group" aria-label="What to offer">' + seg('c', 'Core refill', L.length) + seg('s', 'Near the next slab', N.length) + '</div>' : '') +
-    '<div class="sh">' + (on === 'c' ? '<p class="lh">Tap a party: its order opens with what it is short of</p>' + (L.length ? L.map(x => prow(x.p, '<b>' + fmt(x.need) + ' pcs</b><span class="xs mut">' + x.n + (x.n === 1 ? ' kind' : ' kinds') + '</span>', esc(x.p[2] || '') + ' · ' + ago(x.days))).join('') : '<p class="sm mut">No party is due a core refill.</p>')
+    '<div class="sh">' + (on === 'c' ? (L.length ? L.map(x => prow(x.p, '<b>' + fmt(x.need) + ' pcs</b><span class="xs mut">' + x.n + (x.n === 1 ? ' kind' : ' kinds') + '</span>', esc(x.p[2] || '') + ' · ' + ago(x.days))).join('') : '<p class="sm mut">No party is due a core refill.</p>')
       : '<p class="lh">Within ₹1 lakh of the next turnover slab</p>' + N.map(x => prow(x.p, '<b>' + rs(x.n[0]) + '</b><span class="xs mut">more for ' + x.n[1] + '%</span>', esc(x.p[2] || '') + (x.at ? ' · last order ' + dm(x.at) : ''))).join('')) + '</div>', '', back);
   $('yb0').onclick = () => go(S.tab || tabs()[0]);
   app().querySelectorAll('.seg [data-ofr]').forEach(b => b.onclick = () => { S.ofk = b.dataset.ofr; ofrPage(); });

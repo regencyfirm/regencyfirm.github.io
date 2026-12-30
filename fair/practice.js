@@ -131,7 +131,7 @@ const prLast = v => { try { if (v != null) localStorage.setItem('rg_prw', v); re
 function prRead(keep) {
   const who = prWho().filter(w => w[0] !== S.sess.user.id);
   if (!keep) { PR.card = prCard(prNo(who.some(w => w[0] === prLast()) ? prLast() : '')); PR.tag = 0; } S.view = 'pcard'; const c = PR.card, end = PR.tag >= c.lines.length;
-  app().innerHTML = topBar(pt('pcard'), pt('pcardT'), '<button type="button" class="lnk" id="prback" aria-label="Back">‹</button>') + '<div class="wrap">' +
+  app().innerHTML = topBar(pt('pcard'), pt('pcardT'), '<button type="button" class="lnk" id="prback" aria-label="Back">' + ico('back') + '</button>') + '<div class="wrap">' +
     (who.length && !PR.tag ? '<label class="prwho"><span>' + pt('who') + '</span><select class="prsl" id="prw"><option value="">' + pt('anyone') + '</option>' + who.map(w => '<option value="' + esc(w[0]) + '"' + (w[0] === prLast() ? ' selected' : '') + '>' + esc(w[1]) + '</option>').join('') + '</select></label>' : '') +
     '<div class="card"><div class="xs mut" style="text-align:center">' + pt('say1') + '</div><div class="prno">' + prShow(c.no) + '</div><div class="xs mut" style="text-align:center;margin-top:6px">' + pt('say2') + '</div><h1 style="text-align:center">' + esc(c.party[1]) + '</h1></div>' +
     '<p class="xs mut" style="margin:0 0 8px">' + pt('say3', c.lines.length) + '</p>' +
@@ -181,7 +181,7 @@ async function prFinish() {
   S.ord = null; UNDO = []; await saveChain; await DB.del('kv', 'pord'); buzz([20, 40, 20]);
   S.view = 'pres'; const all = right === rows.length;
   app().innerHTML = topBar(pt('how'), pt('card', prShow(o.prac))) + '<div class="wrap"><div class="card" style="text-align:center"><div class="prbig ' + (all ? 'ok' : 'no') + '">' + (all ? pt('allRight') : pt('nRight', right, rows.length)) + '</div><p class="sm mut" style="margin:6px 0 0">' + pt('took', n, (secs >= 60 ? Math.floor(secs / 60) + ' min ' : '') + secs % 60 + ' s', Math.round(secs / n), scans) + '</p></div>' +
-    '<div class="card" style="padding:2px 12px">' + rows.slice().sort((a, b) => a[0] - b[0]).map(r => '<div class="prr' + (r[0] ? '' : ' x') + '"><i>' + (r[0] ? '✓' : '✗') + '</i><span>' + esc(r[2]) + '</span></div>').join('') + '</div><p class="xs mut">' + pt('kept') + '</p><div class="pad"></div></div>' +
+    '<div class="card" style="padding:2px 12px">' + rows.slice().sort((a, b) => a[0] - b[0]).map(r => '<div class="prr' + (r[0] ? '' : ' x') + '"><i>' + (r[0] ? '✓' : '✗') + '</i><span>' + esc(r[2]) + '</span></div>').join('') + '</div><p class="xs mut">' + pt('kept') + '</p><div class="pad" style="height:140px"></div></div>' +
     '<div class="bar"><div class="in2"><button type="button" class="btn" id="prsw">' + pt('swapP') + '</button><button type="button" class="lnk sm" id="prhm" style="display:block;margin:4px auto 0">' + pt('home') + '</button></div></div>';
   pill(); window.scrollTo(0, 0); $('prsw').onclick = () => { prRead(); window.scrollTo(0, 0); }; $('prhm').onclick = prHome; prFlush();
 }
