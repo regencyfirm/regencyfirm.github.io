@@ -33,11 +33,16 @@ Tap [Send order]. It is kept on this phone first, then goes to Rahul. | [Send or
 No signal? It goes later by itself, never twice. | సిగ్నల్ లేదా? తర్వాత దానంతట అదే వెళ్తుంది, రెండుసార్లు వెళ్ళదు. | सिग्नल नहीं? बाद में अपने आप जाता है, दो बार कभी नहीं।`,
   cat: `These are the core designs in fresh stock, with photos. | ఇవి ఫ్రెష్ స్టాక్‌లో ఉన్న కోర్ డిజైన్లు, ఫోటోలతో. | ये ताज़ा स्टॉक के कोर डिज़ाइन हैं, फोटो के साथ।
 Tap the circle to pick a design. [Pick all] takes every colour. | డిజైన్ ఎంచుకోవడానికి గుండ్రం నొక్కండి. [Pick all] అన్ని రంగులు తీసుకుంటుంది. | डिज़ाइन चुनने के लिए गोले पर दबाएँ। [Pick all] सारे रंग चुनता है।
-Then tap [Share] to send the photos, or [Order] to book them. | తర్వాత ఫోటోలు పంపడానికి [Share], బుక్ చేయడానికి [Order] నొక్కండి. | फिर फोटो भेजने के लिए [Share], बुक करने के लिए [Order] दबाएँ।
+At the bottom, [Share] sends their whole families as pictures, [Order] books them. | కింద [Share] వాటి ఫ్యామిలీ ఫోటోలు పంపుతుంది, [Order] బుక్ చేస్తుంది. | नीचे [Share] से पूरी फ़ैमिली की फोटो जाती है, [Order] से बुक होता है।
 [Filter] shows only one kind, fit, size or price. | [Filter] ఒకే రకం, ఫిట్, సైజు లేదా ధర చూపిస్తుంది. | [Filter] से एक ही किस्म, फिट, साइज़ या दाम दिखता है।`,
   fash: `Fashion designs, the newest first. They do not come again. | ఫ్యాషన్ డిజైన్లు, కొత్తవి ముందు. ఇవి మళ్ళీ రావు. | फैशन डिज़ाइन, नए सबसे पहले। ये दोबारा नहीं आते।
 The small figures are the pieces left in each size. | చిన్న అంకెలు ఒక్కో సైజులో మిగిలిన పీసులు. | छोटे अंक हर साइज़ में बचे पीस हैं।
 Tap the circle to pick, then [Share] or [Order]. | ఎంచుకోవడానికి గుండ్రం నొక్కి, తర్వాత [Share] లేదా [Order]. | चुनने के लिए गोले पर दबाएँ, फिर [Share] या [Order]।`,
+  share: `Each card is one family: all its colours in stock, in one picture. | ఒక్కో కార్డ్ ఒక ఫ్యామిలీ: స్టాక్‌లో ఉన్న అన్ని రంగులు ఒకే పిక్చర్‌లో. | हर कार्ड एक फ़ैमिली है: स्टॉक के सारे रंग एक तस्वीर में।
+The boxes on top pick the category, fit, pattern, MRP and how new it is. | పైన ఉన్న బాక్సుల్లో రకం, ఫిట్, ప్యాటర్న్, MRP, ఎంత కొత్తదో ఎంచుకోండి. | ऊपर के खानों में किस्म, फिट, पैटर्न, MRP और कितना नया, चुनें।
+Tap a family to pick it. With nothing picked, all of them go. | ఎంచుకోవడానికి ఫ్యామిలీని నొక్కండి. ఏదీ ఎంచుకోకపోతే అన్నీ వెళ్తాయి. | चुनने के लिए फ़ैमिली दबाएँ। कुछ न चुनें तो सब जाती हैं।
+Tap the blue button, look at the pictures, then send them on WhatsApp. | నీలం బటన్ నొక్కి, పిక్చర్లు చూసి, WhatsAppలో పంపండి. | नीला बटन दबाएँ, तस्वीरें देखें, फिर WhatsApp पर भेजें।
+A family still short of a photo waits at the bottom of the page. | ఒక్క ఫోటో తక్కువున్నా ఫ్యామిలీ పేజీ కింద ఆగుతుంది. | जिस फ़ैमिली की एक भी फोटो बाकी है, वह पेज के नीचे रुकी रहती है।`,
   stock: `Every design in fresh stock, core and fashion. | ఫ్రెష్ స్టాక్‌లో ఉన్న ప్రతి డిజైన్, కోర్ మరియు ఫ్యాషన్. | ताज़ा स्टॉक का हर डिज़ाइन, कोर और फैशन।
 Type the design no., product or fit to find one. | వెతకడానికి డిజైన్ నం., ప్రొడక్ట్ లేదా ఫిట్ టైప్ చేయండి. | ढूँढने के लिए डिज़ाइन नं., प्रोडक्ट या फिट लिखें।
 Tap a design for its big photo, sizes left and other colours. | పెద్ద ఫోటో, మిగిలిన సైజులు, ఇతర రంగుల కోసం డిజైన్ నొక్కండి. | बड़ी फोटो, बचे साइज़ और दूसरे रंग देखने के लिए डिज़ाइन दबाएँ।`,
@@ -93,7 +98,7 @@ Stores are listed by sale, against the same days last month. | స్టోర�
 };
 function gdKey() {
   if (!S.sess) return 'signin'; const c = S.cur && S.cur.k; if (c && GD[c]) return c;
-  if (S.tab === 'order') return S.ord ? 'order' : 'pick'; if (S.tab === 'stock') return S.stv === 'f' ? 'fash' : S.stv === 'all' ? 'stock' : 'cat';
+  if (S.tab === 'order') return S.ord ? 'order' : 'pick'; if (S.tab === 'stock') return S.stv === 's' ? 'share' : S.stv === 'f' ? 'fash' : S.stv === 'all' ? 'stock' : 'cat';
   if (S.tab === 'rs') { const k = (S.rv && S.rv.k) || 'home', R = S.D && S.D.rs; return 'rs_' + (k === 'home' && (rsm() || (R && R.who === 'ord')) ? 'all' : k); }
   return S.tab;
 }

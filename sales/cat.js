@@ -1,7 +1,7 @@
 /* Catalogue (owner 29 Dec: 'only what is in stock, with MRP'): fresh stock, big photos, a family's colours together. Two lists on one screen:
    Core = core designs with a set a shop can sell. Fashion = every other fresh design, broken sets too, newest first, with the pieces left in each size.
-   Pick type / fit / size / MRP, tick designs, then share clean pages on WhatsApp (seen first, as pictures or PDF) or put them in an order.
-   Assorted stock shows only for core, in the box behind a photo (the salesman's own look). What is shared never has pieces or assorted in it.
+   Pick type / fit / size / MRP, tick designs, then share their families on WhatsApp (one picture a family, seen first) or put them in an order.
+   Assorted stock shows only for core, in the box behind a photo (the salesman's own look). Share photos = share.js.
    Loaded before app.js; uses its helpers when called. Server: api_sapCat, api_sapFash, api_sapCatPics (Sap.js). Suggestions: sug.js. */
 'use strict';
 document.getElementById('css').insertAdjacentHTML('beforebegin', '<style>' + [
@@ -129,7 +129,7 @@ function catGrid(L, n) {   // the first n cards, never cutting a family in two
 }
 function catSeg(on) {   // Core | Fashion | All stock (also on the All stock screen, app.js)
   const u = S.sess.user, b = (k, l) => '<button type="button" class="sgb" data-sg="' + k + '" aria-pressed="' + (on === k) + '">' + l + '</button>';
-  return '<div class="seg" role="group" aria-label="Stock">' + b('', 'Core') + b('f', 'Fashion') + (u.zone || u.owner ? b('all', 'All stock') : '') + '</div>';
+  return '<div class="seg" role="group" aria-label="Stock">' + b('', 'Core') + b('f', 'Fashion') + (u.zone || u.owner ? b('all', 'All stock') : '') + (shCan() ? b('s', 'Share') : '') + '</div>';
 }
 function catSegWire() { app().querySelectorAll('[data-sg]').forEach(b => b.onclick = () => { if (b.getAttribute('aria-pressed') === 'true') return; S.stv = b.dataset.sg; S.cn = 0; const c = S.cfor; go('stock'); if (c) S.cfor = c; }); }
 function catalogue() {
@@ -143,11 +143,11 @@ function catalogue() {
     '<div class="cfl1"><input class="in" id="cfq" type="search" placeholder="Find a design" aria-label="Find a design no., product or pattern" autocomplete="off" value="' + esc(F.q) + '"><button type="button" class="cfx' + (nf ? ' on' : '') + '" id="cfo" aria-expanded="' + open + '">Filter' + (nf ? ' · ' + nf : '') + '</button></div>' +
     (open ? '<div class="cft">' + fb('t', 'Type', F.t && catTc(F.t.split('|')[1] || F.t)) + fb('f', 'Fit', F.f.join(' ')) + fb('z', 'Size', zv) + fb('m', 'MRP', F.m.length > 1 ? F.m.length + ' bands' : F.m.length ? CB_[F.m[0]][0] : '') + '</div>' + (fa ? '<div class="cch">' + tg('p', 'With a photo') + '</div>' : '') : '') +
     '<div class="cch">' + tg('n', 'New since last month') + (any ? '<button type="button" class="lnk sm" id="cclr">Show all</button>' : '<span class="sm mut">' + fmt(L.length) + (L.length === 1 ? ' design' : ' designs') + '</span>') + '</div>' +
-    ga + (gb ? '<div class="sec"><h3>Photo to come<small>' + B.length + ' · left out when you share</small></h3></div>' + gb : '') +
+    ga + (gb ? '<div class="sec"><h3>Photo to come<small>' + B.length + '</small></h3></div>' + gb : '') +
     (L.length ? '' : '<div class="sh"><p class="sm mut">No ' + (fa ? 'fashion' : 'core') + ' design in fresh stock matches. Take off a size, or tap Show all.</p></div>') +
     (na + nb < L.length ? '<button type="button" class="more" id="cmo">Show more · ' + fmt(L.length - na - nb) + ' left</button>' : '') +
     (O.asOn ? '<p class="xs mut">Fresh stock as on ' + dm(O.asOn) + '.</p>' : '') + (broken ? '<p class="xs mut">' + fmt(broken) + ' more have only a broken size set. Pick a size to see the ones that have it.</p>' : '') +
-    (ass.length ? fold('cas', 'In assorted', ass.length + (ass.length === 1 ? ' design' : ' designs'), '<p class="xs mut">For you only: another price, so never in the catalogue or in what you share.</p>' + ass.slice().sort(catOrd).slice(0, 80).map(r => '<div class="row"><div class="m"><b>' + esc(r[0]) + '</b><span class="xs mut">' + esc(catTc(r[2]) + ' ' + r[4]) + ' · ' + esc(catPcs(r, 9)) + '</span></div><div class="r"><b>' + fmt(sum(r[9])) + ' pcs</b></div></div>').join(''), 0) : '')),
+    (ass.length ? fold('cas', 'In assorted', ass.length + (ass.length === 1 ? ' design' : ' designs'), '<p class="xs mut">For you only: another price, so not in the catalogue.</p>' + ass.slice().sort(catOrd).slice(0, 80).map(r => '<div class="row"><div class="m"><b>' + esc(r[0]) + '</b><span class="xs mut">' + esc(catTc(r[2]) + ' ' + r[4]) + ' · ' + esc(catPcs(r, 9)) + '</span></div><div class="r"><b>' + fmt(sum(r[9])) + ' pcs</b></div></div>').join(''), 0) : '')),
     '<div class="obar" id="cbar" hidden></div><div style="height:76px"></div>');
   app().classList.add('wide'); window.scrollTo(0, y); wireFold(); catPhotos(app()); catBar(); catSegWire();
   if ($('cfo')) $('cfo').onclick = () => { S.cfo = !S.cfo; catalogue(); };
@@ -206,7 +206,7 @@ function catLook(d) {
   catModal(catTop(esc(d)) + '<div class="cbig">' + cic(r[10] ? 'pant' : 'shirt') + (r[6] ? '<img class="cim" data-big="' + esc(r[6]) + '" alt="' + esc(d) + '">' : '') + '</div>' +
     (Fm.length > 1 ? '<div class="fam">' + Fm.map(x => '<button type="button" data-fd="' + esc(x[0]) + '" aria-current="' + (x[0] === d) + '">' + (x[6] ? '<img data-ph="' + esc(x[6]) + '" alt="">' : '<img alt="" src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==">') + esc(x[0]) + '</button>').join('') + '</div>' : '') +
     '<div class="due" style="padding:4px 0"><b>' + (r[5] ? rs(r[5]) : '–') + '</b><span>MRP · ' + esc(catTc(r[2]) + ' ' + r[4]) + (r[3] ? ' · ' + esc(catTc(r[3])) : '') + '</span></div>' + (catCore(d) ? '<span class="tag core">Core</span>' : r[11] ? '<p class="sm mut" style="margin:0">First came in ' + dm(r[11]) + ' ' + r[11].slice(0, 4) + '</p>' : '') +
-    '<p class="xs mut" style="margin:6px 0 4px">' + (catCore(d) ? 'Only on your screen, never shared' : 'Pieces left; what you share shows only the sizes') + '</p><table class="t"><tbody><tr><td>Fresh</td><td>' + esc(catPcs(r, 8) || 'none') + '</td><td class="n"><b>' + fmt(sum(r[8])) + ' pcs</b></td></tr>' + (r[9] ? '<tr><td>Assorted</td><td>' + esc(catPcs(r, 9)) + '</td><td class="n">' + fmt(sum(r[9])) + ' pcs</td></tr>' : '') + '</tbody></table>' +
+    '<p class="xs mut" style="margin:6px 0 4px">' + (catCore(d) ? 'Only on your screen, never shared' : 'Pieces left. The picture you share shows only the design no.') + '</p><table class="t"><tbody><tr><td>Fresh</td><td>' + esc(catPcs(r, 8) || 'none') + '</td><td class="n"><b>' + fmt(sum(r[8])) + ' pcs</b></td></tr>' + (r[9] ? '<tr><td>Assorted</td><td>' + esc(catPcs(r, 9)) + '</td><td class="n">' + fmt(sum(r[9])) + ' pcs</td></tr>' : '') + '</tbody></table>' +
     '<div class="cfoot"><button type="button" class="cbb gh" data-one>' + (on() ? 'Take off' : 'Pick this one') + '</button>' + (Fm.length > 1 ? '<button type="button" class="cbb" data-fam>Pick all ' + Fm.length + ' colours</button>' : '') + '</div>',
   (m, close) => {
     m.querySelector('[data-x]').onclick = close; photos(m); const im = m.querySelector('.cbig img'); if (im) catBig([r[6]], (n, i, s) => catShow(im, s));
@@ -216,72 +216,43 @@ function catLook(d) {
   });
 }
 
-/* ---------------------------------------------------------------- share: look first, then WhatsApp (pictures or PDF) */
-const catTitle = R => { const c = R.filter(r => catCore(r[0])).length; return c === R.length ? 'Core collection' : c ? 'Collection' : 'Fashion collection'; };
-function catPages(R) {   // 4 to 6 designs a page, a family on one page where it fits, no page left with one or two
-  const G = []; R.slice().sort(catOrd).forEach(r => { const g = G[G.length - 1]; if (g && r[7] && g[0][7] === r[7]) g.push(r); else G.push([r]); });
-  const P = [[]]; G.forEach(g => { let c = P[P.length - 1]; if (c.length >= 4 && c.length + g.length > 6) P.push(c = []); g.forEach(r => { if (c.length === 6) P.push(c = []); c.push(r); }); });
-  for (let i = P.length - 1; i > 0; i--) while (P[i].length < 4 && P[i - 1].length > 4) P[i].unshift(P[i - 1].pop());
-  if (P.length > 1 && P[P.length - 1].length < 4) { const n = P.length, all = [].concat(...P); P.length = 0; for (let i = 0, k = 0; i < n; i++) { const t = Math.ceil((all.length - k) / (n - i)); P.push(all.slice(k, k + t)); k += t; } }
-  return P.filter(p => p.length);
-}
+/* ---------------------------------------------------------------- Share photos (owner 30 Dec, golden rule g44): always the whole family, one picture, only design nos.
+   The screen itself is share.js (one source with the main app); here is what the phone gives it: its own lists and photos, the outbox for the note */
 const catImg = src => new Promise(ok => { const im = new Image(); im.onload = () => ok(im); im.onerror = () => ok(null); im.src = src; });
-/* one page as a picture, 1080 wide: logo, party, photo + design no. + MRP + sizes. Nothing else goes on it. */
-function catDraw(R, img, o) {
-  const W = 1080, M = 48, GP = 28, NV = '#393185', INK = '#121212', one = R.length === 1, cw = one ? W - 2 * M : (W - 2 * M - GP) / 2, ph = one ? 1120 : R.length > 4 ? 560 : 637, chip = 54;
-  const c = document.createElement('canvas'), g = c.getContext('2d'), sans = (w, s) => { g.font = w + ' ' + s + 'px Montserrat,Arial,sans-serif'; }, zw = z => Math.max(chip, g.measureText(z).width + 20);
-  sans(700, 24); const rowsZ = Math.max(...R.map(r => { let n = 1, x = 0; catSz(r).forEach(z => { const w = zw(z); if (x + w > cw + 1) { x = 0; n++; } x += w + 6; }); return n; })), th = 100 + rowsZ * 54, nr = Math.ceil(R.length / (one ? 1 : 2)), H = 200 + nr * (ph + th + 26) + 74;
-  c.width = W; c.height = H; g.fillStyle = '#fff'; g.fillRect(0, 0, W, H); g.textBaseline = 'alphabetic';
-  const serif = s => { g.font = '600 ' + s + 'px Newsreader,Georgia,serif'; }, rr = (x, y, w, h, r) => { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); };
-  if (o.logo) g.drawImage(o.logo, M, 38, 226, 226 * o.logo.height / o.logo.width);
-  g.textAlign = 'right'; g.fillStyle = NV; serif(52); g.fillText(o.title, W - M, o.party ? 82 : 104); if (o.party) { let s = 28; do sans(600, s--); while (g.measureText('For ' + o.party).width > 660 && s > 16); g.fillStyle = INK; g.fillText('For ' + o.party, W - M, 128); }
-  g.fillStyle = NV; g.fillRect(M, 160, W - 2 * M, 4); g.textAlign = 'left';
-  R.forEach((r, k) => {
-    const last = !one && R.length % 2 && k === R.length - 1, x = last ? (W - cw) / 2 : M + (one ? 0 : k % 2) * (cw + GP), y = 200 + Math.floor(k / (one ? 1 : 2)) * (ph + th + 26), im = img[r[6]];
-    g.save(); rr(x, y, cw, ph, 20); g.clip(); if (im) { const a = cw / im.width, b = ph / im.height, s = Math.max(a, b) / Math.min(a, b) < 1.3 ? Math.max(a, b) : Math.min(a, b); g.drawImage(im, x + (cw - im.width * s) / 2, y + (ph - im.height * s) / 2, im.width * s, im.height * s); }   // nearly the frame's shape: fills it; else shown whole
-    g.restore(); g.strokeStyle = '#e6e9f0'; g.lineWidth = 2; rr(x + 1, y + 1, cw - 2, ph - 2, 20); g.stroke();
-    g.fillStyle = INK; sans(700, 32); g.fillText(r[0], x, y + ph + 44); if (r[5]) { g.textAlign = 'right'; g.fillStyle = NV; sans(700, 32); g.fillText(rs(r[5]), x + cw, y + ph + 44); g.fillStyle = '#454a5a'; sans(500, 24); g.fillText('MRP', x + cw, y + ph + 78); g.textAlign = 'left'; }
-    g.fillStyle = '#454a5a'; sans(500, 24); g.fillText(catTc(r[2]) + ' ' + r[4], x, y + ph + 78);
-    let zx = x, zy = y + ph + 98; g.textAlign = 'center'; sans(700, 24); catSz(r).forEach(z => { const w = zw(z); if (zx + w > x + cw + 1) { zx = x; zy += 54; } g.strokeStyle = '#c9ccd4'; g.lineWidth = 2; rr(zx + 1, zy, w - 2, 46, 10); g.stroke(); g.fillStyle = INK; g.fillText(z, zx + w / 2, zy + 32); zx += w + 6; }); g.textAlign = 'left';
-  });
-  g.fillStyle = '#dfe2ea'; g.fillRect(M, H - 70, W - 2 * M, 2); g.fillStyle = '#454a5a'; sans(500, 22); g.fillText('Regency' + (o.asOn ? ' · sizes in stock on ' + o.asOn : ''), M, H - 28); if (o.n > 1) { g.textAlign = 'right'; g.fillText(o.i + ' / ' + o.n, W - M, H - 28); }
-  return new Promise(ok => c.toBlob(b => { ok([b, W, H]); c.width = c.height = 0; }, 'image/jpeg', .88));
+let shX = null, shB = null;
+function shGet() {   // share.js is read the first time it is needed; the phone keeps it for days without signal
+  if (shX && shX.u === S.sess.user.id) return Promise.resolve(shX);
+  if (!shB) shB = new Promise((ok, no) => { if (typeof shpMake === 'function') return ok(); const s = document.createElement('script'); s.src = 'share.js'; s.onload = ok; s.onerror = () => { s.remove(); shB = null; no(new Error('Share photos opens when the signal is back.')); }; document.head.appendChild(s); });
+  return shB.then(() => shX = Object.assign(shpMake(shHost()), { u: S.sess.user.id }));
 }
-async function catPdf(P) {   // the same pages in one PDF, made on the phone (works without signal)
-  const te = new TextEncoder(), out = [], at = []; let n = 0; const add = x => { const b = typeof x === 'string' ? te.encode(x) : x; out.push(b); n += b.length; }, obj = (i, s, b) => { at[i] = n; add(i + ' 0 obj\n' + s); if (b) { add('\nstream\n'); add(b); add('\nendstream'); } add('\nendobj\n'); };
-  add('%PDF-1.4\n'); obj(1, '<</Type/Catalog/Pages 2 0 R>>'); obj(2, '<</Type/Pages/Count ' + P.length + '/Kids[' + P.map((p, i) => (3 + i * 3) + ' 0 R').join(' ') + ']>>');
-  for (let i = 0; i < P.length; i++) { const [b, w, h] = P[i], k = 3 + i * 3, pw = 595, ph = Math.round(595 * h / w), s = 'q ' + pw + ' 0 0 ' + ph + ' 0 0 cm /I Do Q', d = new Uint8Array(await b.arrayBuffer());
-    obj(k, '<</Type/Page/Parent 2 0 R/MediaBox[0 0 ' + pw + ' ' + ph + ']/Resources<</XObject<</I ' + (k + 1) + ' 0 R>>>>/Contents ' + (k + 2) + ' 0 R>>');
-    obj(k + 1, '<</Type/XObject/Subtype/Image/Width ' + w + '/Height ' + h + '/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/DCTDecode/Length ' + d.length + '>>', d); obj(k + 2, '<</Length ' + s.length + '>>', te.encode(s)); }
-  const x = n, c = 3 + P.length * 3; add('xref\n0 ' + c + '\n0000000000 65535 f \n' + at.slice(1).map(v => String(v).padStart(10, '0') + ' 00000 n \n').join('') + 'trailer<</Size ' + c + '/Root 1 0 R>>\nstartxref\n' + x + '\n%%EOF');
-  return new Blob(out, { type: 'application/pdf' });
+function shHost() {
+  const id = S.sess.user.id, k = n => 'rg_' + n + '_' + id;
+  return { bottom: 64, toast: toast, logo: () => catImg('icons/pan-america.png'),
+    mem: (n, v) => { try { if (v === undefined) return JSON.parse(localStorage.getItem(k(n)) || 'null'); localStorage.setItem(k(n), JSON.stringify(v)); } catch (e) { /* private window */ } return null; },
+    load: async (draw, bad) => { const had = S.C || S.F; if (had) draw(S.C, S.F); if (!S.net) return had ? 0 : bad(new Error('The list comes the first time the phone is online.')); if (had && S.C && S.F && Date.now() - Math.min(S.C.got || 0, S.F.got || 0) < 600000) return;
+      const ch = await catFetch(); if (S.C || S.F) { if (ch || !had) draw(S.C, S.F); } else bad(new Error(S.cerr || 'Check the internet and open this again.')); },
+    src: (ids, each) => { catBig(ids, (n, i, s) => each(i, s)); },
+    pics: async (ids, big) => {   // a family of one or two asks for the bigger photo; without signal the phone's own copy does
+      const out = {}; if (big && S.net) await Promise.all([0, 1, 2].map(async q => { for (let i = q * 4; i < ids.length; i += 12) Object.assign(out, await call('api_sapCatPics', ids.slice(i, i + 4), true).catch(() => null) || {}); }));
+      const left = ids.filter(i => !out[i]); return left.length ? Object.assign(await catBig(left), out) : out; },
+    parties: async () => P().map(p => [p[0], shortN(p), p[2] || '']),
+    save: x => sugShared(x.c, x.ds, x.st) };
 }
-async function catSend(files, text) {   // true = handed over, false = closed without sending
+const shCan = () => { const u = S.sess.user; return !!(u.zone || u.owner || ['rahul', 'niraj', 'rama', 'alisha'].includes(u.id)); };   // who sends photos for sale (owner 30 Dec)
+const shLine = () => shCan() ? '<button type="button" class="fold tvl" id="shl"><h3>Share photos</h3><span class="fv mut">families in stock</span>' + ico('go') + '</button>' : '';
+function shWire() { if ($('shl')) $('shl').onclick = () => { S.stv = 's'; go('stock'); }; }
+function sharePhotos() {   // Stock > Share photos, also from Today
+  page('Share photos', 'Families in stock now', catSeg('s') + '<div id="shv"></div>'); app().classList.add('wide'); catSegWire();
+  shGet().then(x => { const v = $('shv'); if (v) x.view(v); }).catch(e => { const v = $('shv'); if (v) v.innerHTML = '<p class="sm att">' + esc(e.message) + '</p>'; });
+}
+async function catSend(files, text) {   // true = handed over, false = closed without sending (the RS sale report uses it)
   if (navigator.canShare && navigator.canShare({ files: files })) { try { await navigator.share({ files: files, text: text }); return true; } catch (e) { return false; } }
   for (const f of files) { const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; a.click(); await new Promise(z => setTimeout(z, 250)); URL.revokeObjectURL(a.href); }
   toast(files.length > 1 ? files.length + ' pictures saved in Downloads' : 'Saved in Downloads'); return true;
 }
-async function catShare() {
-  const R0 = catPick().map(catBy).filter(r => r && catFresh(r)), W = R0.filter(r => r[6]), no = R0.length - W.length; if (!W.length) return toast(R0.length ? 'None of the picked designs has a photo yet.' : 'Pick designs first.');
-  const u = S.sess.user, p0 = (S.cfor && pty(S.cfor)) || (S.ord && pty(S.ord.pc)); let made = null, run = 0, img = null, left = no, t, urls = [];
-  catModal(catTop('Check, then share') + '<label class="xs mut" for="cpn">Party (its name goes on the page, and the app remembers what you shared)</label><input class="in" id="cpn" list="cpl" maxlength="60" autocomplete="off" value="' + esc(p0 ? shortN(p0) : '') + '" style="margin:4px 0 8px"><datalist id="cpl">' + (u.zone || u.owner ? P().map(p => '<option value="' + esc(shortN(p)) + '">').join('') : '') + '</datalist>' +
-    '<p class="sm" id="cst" role="status">Bringing the photos…</p><div class="cpgs" id="cpv"></div><div class="cfoot"><button type="button" class="cbb gh" id="cpd" disabled>Send as PDF</button><button type="button" class="cbb" id="cpi" disabled>Send pictures</button></div>', (m, close0) => {
-    const q = s => m.querySelector(s), free = () => { urls.forEach(x => URL.revokeObjectURL(x)); urls = []; }, close = () => { run++; free(); close0(); }, party = () => q('#cpn').value.trim();
-    m.addEventListener('click', e => { if (e.target === m) { run++; free(); } }); q('[data-x]').onclick = close;
-    const make = async () => {
-      const my = ++run; q('#cpi').disabled = q('#cpd').disabled = true;
-      if (!img) { const src = await catBig([...new Set(W.map(r => r[6]))], n => { if (my === run) q('#cst').textContent = 'Photo ' + n + ' of ' + W.length + '…'; }), im = {}; await Promise.all(Object.keys(src).map(async k => { im[k] = await catImg(src[k]); })); if (!img) img = im; }
-      if (my !== run) return; const L = W.filter(r => img[r[6]]); left = R0.length - L.length; if (!L.length) { q('#cst').innerHTML = '<span class="att">The photos are not on this phone yet. Try again with internet.</span>'; img = null; return; }
-      await Promise.all(['600 52px Newsreader', '700 32px Montserrat', '500 24px Montserrat'].map(f => document.fonts.load(f).catch(() => {}))); const logo = await catImg('icons/pan-america.png'), pg = catPages(L), out = [], O = S.C || S.F, asOn = O.asOn ? dm(O.asOn) : '', title = catTitle(L);
-      for (let i = 0; i < pg.length; i++) { q('#cst').textContent = 'Making page ' + (i + 1) + ' of ' + pg.length + '…'; out.push(await catDraw(pg[i], img, { logo: logo, title: title, party: party(), asOn: asOn, i: i + 1, n: pg.length })); if (my !== run) return; }
-      const pdf = await catPdf(out); if (my !== run) return; free(); const nm = (title + (party() ? ' - ' + party() : '')).replace(/[\\/:*?"<>|]+/g, ' ');
-      made = { pics: out.map((b, i) => new File([b[0]], nm + (out.length > 1 ? ' ' + (i + 1) : '') + '.jpg', { type: 'image/jpeg' })), pdf: [new File([pdf], nm + '.pdf', { type: 'application/pdf' })], n: L.length, title: title, ds: L.map(r => r[0]) };
-      urls = made.pics.map(f => URL.createObjectURL(f)); q('#cpv').innerHTML = urls.map((s, i) => '<div><img class="cpg" src="' + s + '" width="' + out[i][1] + '" height="' + out[i][2] + '" alt="Page ' + (i + 1) + '"><p class="cpk">Page ' + (i + 1) + ' of ' + urls.length + '</p></div>').join('');
-      q('#cst').innerHTML = '<b>' + L.length + (L.length === 1 ? ' design' : ' designs') + '</b> on ' + out.length + (out.length === 1 ? ' page' : ' pages') + (left ? ' · <span class="att">' + left + ' left out, no photo yet</span>' : ''); q('#cpi').disabled = q('#cpd').disabled = false;
-    };
-    const send = k => async () => { if (!made) return; const b = q(k === 'pdf' ? '#cpd' : '#cpi'); b.disabled = true; const ok = await catSend(made[k], 'Pan America ' + made.title.toLowerCase() + (party() ? ' for ' + party() : '') + ' · ' + made.n + (made.n === 1 ? ' design' : ' designs')); b.disabled = false; const who = ok ? sugShared(party(), p0, made.ds) : ''; toast(ok ? 'Shared ✓' + (who ? ' · kept on ' + who + '\'s page' : '') : 'Closed without sending.'); };
-    q('#cpi').onclick = send('pics'); q('#cpd').onclick = send('pdf'); q('#cpn').oninput = () => { q('#cpi').disabled = q('#cpd').disabled = true; run++; clearTimeout(t); t = setTimeout(make, 500); }; make();
-  });
+function catShare() {   // the ticked designs go out as their whole families
+  const p = (S.cfor && pty(S.cfor)) || (S.ord && pty(S.ord.pc)), b = $('cbs'); b.disabled = true;
+  shGet().then(x => { x.sendDesigns(catPick().slice(), p ? [p[0], shortN(p), p[2] || ''] : null); }).catch(e => toast(e.message)).finally(() => { b.disabled = false; });
 }
 
 /* ---------------------------------------------------------------- the ticked list into an order */

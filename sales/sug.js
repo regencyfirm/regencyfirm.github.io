@@ -126,9 +126,8 @@ function sugPartyWire(p) {
   if ($('ysm')) $('ysm').onclick = () => { S.ysa = p[0]; party(p[0], true); };
   const L = sugShares(p[0]); app().querySelectorAll('[data-ys]').forEach(b => b.onclick = () => { const x = L[+b.dataset.ys], n = sugLeft(x[1]); S.cfor = p[0]; catOrder(x[1], n + ' of the ' + x[1].length + ' shared on ' + dm(x[0]) + (n === 1 ? ' is' : ' are') + ' in stock.'); });
 }
-function sugShared(name, p0, ds) {   // after WhatsApp took the pages: noted against the party (through the outbox); gives back the party's name
-  const q = String(name || '').trim().toUpperCase(), M = P().filter(p => shortN(p).toUpperCase() === q), p = p0 && shortN(p0).toUpperCase() === q ? p0 : M.length === 1 ? M[0] : null; if (!q || !p) return '';
+function sugShared(c, ds, st) {   // after WhatsApp took the pictures: noted against the party (through the outbox); st 1 = assorted
+  const p = pty(c); if (!p) return;
   const id = pid('S'), t = todayIso(), same = sugShares(p[0]).some(x => x[0] === t && String(x[1]) === String(ds));   // the PDF after the pictures = one share
-  if (!same) { S.shl = (S.shl || []).concat([[p[0], [t, ds, S.sess.user.id, id]]]); keep('shl', S.shl); queue('share', { pid: id, c: p[0], d: ds, at: t }, 'Shared ' + ds.length + ' designs · ' + shortN(p)); }
-  return shortN(p);
+  if (!same) { S.shl = (S.shl || []).concat([[p[0], [t, ds, S.sess.user.id, id]]]); keep('shl', S.shl); queue('share', { pid: id, c: p[0], d: ds, at: t, st: st ? 1 : 0 }, 'Shared ' + ds.length + ' designs · ' + shortN(p)); }
 }

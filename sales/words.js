@@ -432,15 +432,12 @@ Above {n1} | {n1} పైన | {n1} से ऊपर
 With a photo | ఫోటో ఉన్నవి | फ़ोटो वाले
 New since last month | నెలలో కొత్తవి | महीने भर में नए
 Photo to come | ఫోటో రావాలి | फ़ोटो आनी है
-{n1} · left out when you share | {n1} · షేర్‌లో రావు | {n1} · शेयर में नहीं जाएँगे
-left out when you share | షేర్‌లో రావు | शेयर में नहीं जाएँगे
 No core design in fresh stock matches. Take off a size, or tap Show all. | అలాంటి కోర్ డిజైన్ లేదు. ఒక సైజు తీసేయండి లేదా అన్నీ చూపండి. | ऐसा कोर डिज़ाइन नहीं। एक साइज़ हटाएँ या सब दिखाएँ।
 No fashion design in fresh stock matches. Take off a size, or tap Show all. | అలాంటి ఫ్యాషన్ డిజైన్ లేదు. ఒక సైజు తీసేయండి లేదా అన్నీ చూపండి. | ऐसा फ़ैशन डिज़ाइन नहीं। एक साइज़ हटाएँ या सब दिखाएँ।
 Show more | ఇంకా చూపండి | और दिखाएँ
 Fresh stock as on {d1}. | ఫ్రెష్ స్టాక్ {d1} వరకు. | फ़्रेश स्टॉक {d1} तक।
 {n1} more have only a broken size set. Pick a size to see the ones that have it. | ఇంకా {n1} డిజైన్లకు సైజులు పూర్తిగా లేవు. సైజు ఎంచుకుంటే కనిపిస్తాయి. | {n1} और में साइज़ पूरे नहीं। साइज़ चुनें तो दिखेंगे।
 In assorted | అసార్టెడ్‌లో | असॉर्टेड में
-For you only: another price, so never in the catalogue or in what you share. | మీకు మాత్రమే: రేటు వేరు, అందుకే క్యాటలాగ్‌లో, షేర్‌లో రాదు. | सिर्फ़ आपके लिए: रेट अलग है, इसलिए कैटलॉग और शेयर में नहीं।
 Bringing the catalogue onto this phone… | క్యాటలాగ్ ఫోన్‌లోకి వస్తోంది… | कैटलॉग फ़ोन में आ रहा है…
 The catalogue comes the first time the phone is online. | నెట్ రాగానే క్యాటలాగ్ వస్తుంది. | नेट आते ही कैटलॉग आएगा।
 Pick all | అన్నీ ఎంచుకోండి | सब चुनें
@@ -458,26 +455,78 @@ Show {n1} design | {n1} డిజైన్ చూపండి | {n1} डिज�
 Show {n1} designs | {n1} డిజైన్లు చూపండి | {n1} डिज़ाइन दिखाएँ
 First came in {d1} | మొదట వచ్చింది {d1} | पहली बार आया {d1}
 Only on your screen, never shared | మీకు మాత్రమే, షేర్‌లో రాదు | सिर्फ़ आपकी स्क्रीन पर, शेयर में नहीं
-Pieces left; what you share shows only the sizes | మిగిలిన పీసులు; షేర్‌లో సైజులు మాత్రమే వస్తాయి | बचे पीस; शेयर में सिर्फ़ साइज़ जाते हैं
 Fresh | ఫ్రెష్ | फ़्रेश
 Assorted | అసార్టెడ్ | असॉर्टेड
 Pick this one | ఇది ఎంచుకోండి | यह चुनें
 Pick all {n1} colours | {n1} రంగులూ ఎంచుకోండి | सभी {n1} रंग चुनें
 Pick designs first. | ముందు డిజైన్లు ఎంచుకోండి. | पहले डिज़ाइन चुनें।
-None of the picked designs has a photo yet. | ఎంచుకున్న డిజైన్లకు ఇంకా ఫోటో లేదు. | चुने हुए डिज़ाइनों की अभी फ़ोटो नहीं।
 None of them is in fresh stock any more. | అవేవీ ఇప్పుడు ఫ్రెష్ స్టాక్‌లో లేవు. | इनमें से कोई अब फ़्रेश स्टॉक में नहीं।
 Check, then share | చూసి, షేర్ చేయండి | देखें, फिर शेयर करें
-Party (its name goes on the page, and the app remembers what you shared) | పార్టీ (పేరు పేజీపై వస్తుంది, ఏం పంపారో యాప్ గుర్తుంచుకుంటుంది) | पार्टी (नाम पेज पर आएगा, और ऐप याद रखेगा क्या भेजा)
+Share photos | ఫోటోలు పంపండి | फ़ोटो भेजें
+Families in stock now | స్టాక్‌లో ఉన్న ఫ్యామిలీలు | स्टॉक की फ़ैमिली
+families in stock | స్టాక్‌లో ఉన్న ఫ్యామిలీలు | स्टॉक की फ़ैमिली
+Bringing the list… | లిస్ట్ వస్తోంది… | सूची आ रही है…
+The list did not come | లిస్ట్ రాలేదు | सूची नहीं आई
+Check the internet and open this again. | నెట్ చూసి మళ్ళీ తెరవండి. | नेट देखकर फिर खोलें।
+The list comes the first time the phone is online. | నెట్ రాగానే లిస్ట్ వస్తుంది. | नेट आते ही सूची आएगी।
+Share photos opens when the signal is back. | సిగ్నల్ రాగానే ఇది తెరుచుకుంటుంది. | सिग्नल आते ही यह खुलेगा।
+Category | రకం | किस्म
+Pattern | ప్యాటర్న్ | पैटर्न
+Came in | వచ్చింది | कब आया
+Any | అన్నీ | सभी
+1 day | 1 రోజు | 1 दिन
+3 days | 3 రోజులు | 3 दिन
+1 week | 1 వారం | 1 हफ़्ता
+30 days | 30 రోజులు | 30 दिन
+60 days | 60 రోజులు | 60 दिन
+Older than 60 | 60 రోజుల కంటే పాతవి | 60 दिन से पुराना
+Counted from the newest lot in the family. | ఫ్యామిలీలో కొత్తగా వచ్చిన లాట్ నుంచి లెక్క. | फ़ैमिली के सबसे नए लॉट से गिनती।
+{n1} and up | {n1}, పైన | {n1} और ऊपर
+From | నుంచి | से
+To | వరకు | तक
+Nothing ready with the other picks. | మిగతా ఎంపికలతో ఏదీ సిద్ధంగా లేదు. | बाकी चुनाव के साथ कुछ तैयार नहीं।
+family ready | ఫ్యామిలీ సిద్ధం | फ़ैमिली तैयार
+families ready | ఫ్యామిలీలు సిద్ధం | फ़ैमिली तैयार
+Untick all | టిక్‌లు తీసేయండి | सब टिक हटाएँ
+Details | వివరాలు | विवरण
+Share {n1} family | {n1} ఫ్యామిలీ పంపండి | {n1} फ़ैमिली भेजें
+Share {n1} families | {n1} ఫ్యామిలీలు పంపండి | {n1} फ़ैमिली भेजें
+Share all {n1} families | {n1} ఫ్యామిలీలు అన్నీ పంపండి | सभी {n1} फ़ैमिली भेजें
+Nothing to share | పంపడానికి ఏదీ లేదు | भेजने को कुछ नहीं
+Show {n1} family | {n1} ఫ్యామిలీ చూపండి | {n1} फ़ैमिली दिखाएँ
+Show {n1} families | {n1} ఫ్యామిలీలు చూపండి | {n1} फ़ैमिली दिखाएँ
+{n1} family waits for photos | {n1} ఫ్యామిలీకి ఫోటో రావాలి | {n1} फ़ैमिली की फ़ोटो आनी है
+{n1} families wait for photos | {n1} ఫ్యామిలీలకు ఫోటోలు రావాలి | {n1} फ़ैमिली की फ़ोटो आनी है
+To shoot: {x1} | ఫోటో తీయాలి: {x1} | फ़ोटो खींचनी है: {x1}
+Stock as on {d1} | {d1} నాటి స్టాక్ | {d1} का स्टॉक
+Nothing ready with these picks | ఈ ఎంపికలతో ఏదీ సిద్ధంగా లేదు | इस चुनाव में कुछ तैयार नहीं
+Take a pick off, or tap Clear. | ఒక ఎంపిక తీయండి, లేదా పైన ఉన్న బటన్ నొక్కండి. | एक चुनाव हटाएँ, या ऊपर का बटन दबाएँ।
+No fresh family has all its photos yet | ఫ్రెష్‌లో ఏ ఫ్యామిలీకీ అన్ని ఫోటోలు లేవు | फ़्रेश की किसी फ़ैमिली की सब फ़ोटो नहीं हैं
+No assorted family has all its photos yet | అసార్టెడ్‌లో ఏ ఫ్యామిలీకీ అన్ని ఫోటోలు లేవు | असॉर्टेड की किसी फ़ैमिली की सब फ़ोटो नहीं हैं
+A family can go out once every colour has its photo. | ప్రతి రంగుకూ ఫోటో వచ్చాకే ఫ్యామిలీ పంపవచ్చు. | हर रंग की फ़ोटो आने पर ही फ़ैमिली जाती है।
+Only for you. The picture shows just the photos and design nos. | ఇది మీకు మాత్రమే. పిక్చర్‌లో ఫోటోలు, డిజైన్ నంబర్లు మాత్రమే. | यह सिर्फ़ आपके लिए। तस्वीर में फ़ोटो और डिज़ाइन नं. ही जाते हैं।
+Share this family | ఈ ఫ్యామిలీ పంపండి | यह फ़ैमिली भेजें
+Making the pictures… | పిక్చర్లు తయారవుతున్నాయి… | तस्वीरें बन रही हैं…
+Made {n1} of {n2} | {n2}లో {n1} తయారు | {n2} में से {n1} तैयार
+{n1} family | {n1} ఫ్యామిలీ | {n1} फ़ैमिली
+{n1} families | {n1} ఫ్యామిలీలు | {n1} फ़ैमिली
+Families {n1} to {n2} of {n3} | {n3}లో {n1} నుంచి {n2} వరకు | {n3} में से {n1} से {n2}
+Share picture | పిక్చర్ పంపండి | तस्वीर भेजें
+Share {n1} pictures | {n1} పిక్చర్లు పంపండి | {n1} तस्वीरें भेजें
+Download picture | పిక్చర్ డౌన్‌లోడ్ | तस्वीर डाउनलोड
+Download {n1} pictures | {n1} పిక్చర్లు డౌన్‌లోడ్ | {n1} तस्वीरें डाउनलोड
+Next {n1} | తర్వాతి {n1} | अगले {n1}
+Note who it goes to (optional) | ఎవరికి పంపారో రాసుకోండి (అవసరమైతే) | किसे भेजा, लिख लें (ज़रूरी नहीं)
+Noted for | రాసుకున్నది: | लिखा:
+Who it goes to | ఎవరికి | किसे
+Nobody in particular | ఎవరికీ ప్రత్యేకంగా కాదు | किसी ख़ास को नहीं
+Shared | పంపారు | भेज दिया
+Shared. Noted for {x1} | పంపారు. {x1} పేరు మీద రాసుకుంది | भेज दिया। {x1} के नाम लिखा
+None of them is in fresh stock now. | అవేవీ ఇప్పుడు ఫ్రెష్ స్టాక్‌లో లేవు. | इनमें से कोई फ़्रेश स्टॉक में नहीं।
+Held back: {x1} still to shoot. | ఆగింది: {x1} ఫోటో తీయాలి. | रुका है: {x1} की फ़ोटो खींचनी है.
+For you only: another price, so not in the catalogue. | మీకు మాత్రమే: రేటు వేరు, అందుకే క్యాటలాగ్‌లో రాదు. | सिर्फ़ आपके लिए: रेट अलग है, इसलिए कैटलॉग में नहीं।
+Pieces left. The picture you share shows only the design no. | మిగిలిన పీసులు. పంపే పిక్చర్‌లో డిజైన్ నంబర్ మాత్రమే వస్తుంది. | बचे पीस। भेजी तस्वीर में सिर्फ़ डिज़ाइन नं. जाता है।
 Bringing the photos… | ఫోటోలు వస్తున్నాయి… | फ़ोटो आ रही हैं…
-Photo {n1} of {n2}… | {n2}లో {n1}వ ఫోటో… | {n2} में से फ़ोटो {n1}…
-Making page {n1} of {n2}… | {n2}లో {n1}వ పేజీ తయారవుతోంది… | {n2} में से पेज {n1} बन रहा है…
-Page {n1} of {n2} | {n2}లో {n1}వ పేజీ | {n2} में से पेज {n1}
-on {n1} page | {n1} పేజీలో | {n1} पेज में
-on {n1} pages | {n1} పేజీల్లో | {n1} पेज में
-{n1} left out, no photo yet | {n1} రాలేదు, ఫోటో లేదు | {n1} छूटे, फ़ोटो नहीं
-The photos are not on this phone yet. Try again with internet. | ఫోటోలు ఇంకా ఫోన్‌లో లేవు. నెట్ ఉన్నప్పుడు మళ్లీ చేయండి. | फ़ोटो अभी फ़ोन में नहीं। नेट आने पर फिर करें।
-Send as PDF | PDF పంపండి | PDF भेजें
-Send pictures | ఫోటోలు పంపండి | फ़ोटो भेजें
 Shared ✓ | పంపాం ✓ | भेज दिया ✓
 kept on {x1}'s page | {x1} పేజీలో ఉంచాం | {x1} के पेज पर रखा
 Closed without sending. | పంపకుండా మూసేశారు. | बिना भेजे बंद किया।

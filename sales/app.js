@@ -2,7 +2,7 @@
    Everything it shows is kept in the phone's own store (IndexedDB) and drawn from there first; the server (Sap.js in the Regency app)
    is asked in the background. Orders, visits, payment notes, papers (drop.js) and money collected at the shop go into an outbox and are sent when the signal is back. */
 'use strict';
-const VER = '2026-12-30x';
+const VER = '2026-12-30y';
 const Q = new URLSearchParams(location.search);
 const API = Q.get('api') || 'https://script.google.com/macros/s/AKfycbwoCvLVjMpwo2BGd6uI_JyBPwTSpCSXsK3ePJZ4EWqN51uE-QhdabSFTRNRWLPjGd0Jbw/exec';
 const TEST = Q.has('test');
@@ -313,11 +313,11 @@ function today() {
     '<details class="sh tgt" data-fo="tgt"' + (S.fo && S.fo.tgt ? ' open' : '') + '><summary>' + tg('Sale', fmt(m.b), m.t ? 'of ' + fmt(m.t) + ' pcs' : 'pcs this month', pct(m.b, m.t)) +
       tg('Collected', rs(m.c), m.ct ? 'of ' + rs(m.ct) : 'this month', pct(m.c, m.ct)) + ico('go') + '</summary><div class="tgm">' + ['Ordered this month ' + fmt(m.o) + ' pcs' + (m.t ? ' · ' + pct(m.o, m.t) + '%' : ''), m.cf ? 'Collected + ' + rs(m.cf) + ' not yet in Pratham' : '', m.ct && m.cs ? 'Collection target suggested by the app' : ''].filter(Boolean).map(x => '<p class="sm mut">' + x + '</p>').join('') + '</div></details>' +   // owner 27 Dec: slim target strip first (month target v sale); collection target (Ctg.js)
     '<div class="big2"><button type="button" class="btn" id="tno">' + ico('order') + 'New order</button><button type="button" class="btn ghost" id="tnv">' + ico('shop') + 'Visit</button>' + drBtn() + '</div>' +   // owner 29 Dec: any paper from the road (drop.js)
-    '<div class="seg" role="group" aria-label="Today">' + seg('v', plan ? 'Visits today' : 'Visits to make', plan ? vDone + ' / ' + plan.length : sug.length) + seg('d', 'Due this week', W ? W.length : '–') + seg('p', brk.length ? 'Promised · ' + pr.length : 'Promised today', brk.length ? brk.length + ' broken' : pr.length, brk.length) + '</div>' + list + '<div class="fg">' + ofrLine() +
+    '<div class="seg" role="group" aria-label="Today">' + seg('v', plan ? 'Visits today' : 'Visits to make', plan ? vDone + ' / ' + plan.length : sug.length) + seg('d', 'Due this week', W ? W.length : '–') + seg('p', brk.length ? 'Promised · ' + pr.length : 'Promised today', brk.length ? brk.length + ' broken' : pr.length, brk.length) + '</div>' + list + '<div class="fg">' + shLine() + ofrLine() +
     fold('o90', 'Bills over 90 days', o90.length + (o90.length === 1 ? ' party' : ' parties'), o90.length ? o90.slice(0, 15).map(p => prow(p, dueR(p))).join('') + (o90.length > 15 ? '<button type="button" class="more" id="t90">All ' + o90.length + ' in Parties ›</button>' : '') : '', o90.length) +
     trvLine() + dropToday() + fcToday(L) + rtToday(t) + fold('ord', 'My orders', ordN || 'none', ordersList(), 0) + '</div>';
   page('Today', (s.name || u.name) + (zoneWord() ? ' · ' + zoneWord() : ''), body);
-  wireZones(); wireRows(); wirePlan(); wireDue(); wireFold(); wireDrop(); trvWire(); ofrWire(); if ($('t90')) $('t90').onclick = () => { S.pf = 'o90'; go('parties'); };
+  wireZones(); wireRows(); wirePlan(); wireDue(); wireFold(); wireDrop(); trvWire(); ofrWire(); shWire(); if ($('t90')) $('t90').onclick = () => { S.pf = 'o90'; go('parties'); };
   document.querySelectorAll('[data-tt]').forEach(b => b.onclick = () => { S.tt = b.dataset.tt; const y = window.scrollY; today(); window.scrollTo(0, y); });
   $('tno').onclick = () => go('order'); $('tnv').onclick = visitPick;
 }
@@ -697,6 +697,7 @@ function wireStock(inOrder, redo) {
   app().querySelectorAll('[data-c]').forEach(b => b.onclick = () => { S.sf = b.dataset.c; redo(); });
 }
 function stock() {   // opens on the catalogue (cat.js); the full fresh list is one tap away
+  if (S.stv === 's') return sharePhotos();
   if (S.stv !== 'all' || !(S.sess.user.zone || S.sess.user.owner)) return catalogue();
   page('Stock', 'Fresh stock with photos', catSeg('all') + stockBody(false));
   catSegWire(); wireStock(false, stock);
