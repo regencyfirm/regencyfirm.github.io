@@ -11,10 +11,14 @@
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/apple-180.png">
-<link rel="preload" href="fonts/montserrat.woff2" as="font" type="font/woff2" crossorigin>
+<script>
+/* ONPHONE = the app's files are on this phone already: the lettering comes first, so the words do not jump. The very first opening (30 Dec, a
+   slow line): only what the sign-in page needs comes first; lettering and the other files follow (restGo below) */
+var ONPHONE = !!(navigator.serviceWorker && navigator.serviceWorker.controller), LETTERS = '<style>@font-face{font-family:Montserrat;src:url(fonts/montserrat.woff2) format("woff2");font-weight:400 700;font-display:swap}' +
+  '@font-face{font-family:Newsreader;src:url(fonts/newsreader.woff2) format("woff2");font-weight:500 600;font-display:swap}</style>';
+if (ONPHONE) document.write('<link rel="preload" href="fonts/montserrat.woff2" as="font" type="font/woff2" crossorigin>' + LETTERS);
+</script>
 <style>
-@font-face{font-family:Montserrat;src:url(fonts/montserrat.woff2) format("woff2");font-weight:400 700;font-display:swap}
-@font-face{font-family:Newsreader;src:url(fonts/newsreader.woff2) format("woff2");font-weight:500 600;font-display:swap}
 :root{--navy:#393185;--navy2:#2a2468;--red:#E31E25;--deep:#A80202;--ink:#121212;--mut:#454a5a;--line:#dfe2ea;--band:#f2f4f8;--amb:#b45309;--ambg:#fff4e0;--grn:#13795b;--grng:#e5f5ee;--grey:#c9ccd4}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;background:#fff;color:var(--ink);font:15px/1.35 Montserrat,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
@@ -50,6 +54,18 @@ input,select{font:inherit;font-size:16px}
   <div class="top"><img class="logo" src="icons/icon-192.png" alt=""><div class="t"><b>Regency Sales</b><small>Opening…</small></div></div>
   <div class="wrap"><div class="skel b"></div><div class="skel" style="width:70%"></div><div class="skel" style="width:50%"></div><div class="skel b"></div></div>
 </div>
-<script src="words.js" defer></script><script src="app.js" defer></script><script src="stmt.js" defer></script><script src="cat.js" defer></script><script src="drop.js" defer></script><script src="sug.js" defer></script><script src="offer.js" defer></script><script src="rs.js" defer></script><script src="trv.js" defer></script>
+<script src="words.js" defer></script><script src="app.js" defer></script>
+<script>
+/* The other files, in this order after app.js. Very first opening: app.js calls restGo once the sign-in page is on the glass (after 5 s they
+   come anyway); REST = all of them are in (app.js waits for it before the first screen). A file that did not come is asked again. */
+(function (F) {
+  if (ONPHONE) { document.write(F.map(function (f) { return '<script src="' + f + '" defer><\/script>'; }).join('')); return; }
+  window.REST = new Promise(function (ok) {
+    var left = F.length, add = function (f) { var s = document.createElement('script'); s.src = f; s.async = false; s.onload = function () { if (!--left) ok(); }; s.onerror = function () { s.remove(); setTimeout(add, 3000, f); }; document.body.appendChild(s); };
+    window.restGo = function () { window.restGo = null; document.head.insertAdjacentHTML('beforeend', LETTERS); F.forEach(add); };
+    setTimeout(function () { if (window.restGo) restGo(); }, 5000);
+  });
+})(['stmt.js', 'cat.js', 'drop.js', 'sug.js', 'offer.js', 'rs.js', 'trv.js']);
+</script>
 </body>
 </html>

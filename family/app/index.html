@@ -12,10 +12,15 @@
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/apple-180.png">
-<link rel="preload" href="fonts/montserrat.woff2" as="font" type="font/woff2" crossorigin>
+<script>
+/* ONPHONE = the app's files are on this phone already: the lettering comes first, so the words do not jump. The very first opening (30 Dec, a
+   slow line): the sign-in page first, the lettering a moment after it (app.js calls letters, after 5 s it comes anyway) */
+var ONPHONE = !!(navigator.serviceWorker && navigator.serviceWorker.controller), LETTERS = '<style>@font-face{font-family:Montserrat;src:url(fonts/montserrat.woff2) format("woff2");font-weight:400 700;font-display:swap}' +
+  '@font-face{font-family:Newsreader;src:url(fonts/newsreader.woff2) format("woff2");font-weight:500 600;font-display:swap}</style>';
+function letters() { if (LETTERS) document.head.insertAdjacentHTML('beforeend', LETTERS); LETTERS = ''; }
+if (ONPHONE) { document.write('<link rel="preload" href="fonts/montserrat.woff2" as="font" type="font/woff2" crossorigin>' + LETTERS); LETTERS = ''; } else setTimeout(letters, 5000);
+</script>
 <style>
-@font-face{font-family:Montserrat;src:url(fonts/montserrat.woff2) format("woff2");font-weight:400 700;font-display:swap}
-@font-face{font-family:Newsreader;src:url(fonts/newsreader.woff2) format("woff2");font-weight:500 600;font-display:swap}
 :root{--navy:#393185;--navy2:#2a2468;--red:#E31E25;--deep:#A80202;--ink:#121212;--mut:#454a5a;--line:#dfe2ea;--band:#f2f4f8;--amb:#b45309;--ambg:#fff4e0;--grn:#13795b;--grng:#e5f5ee;--grey:#c9ccd4}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;background:#fff;color:var(--ink);font:15px/1.35 Montserrat,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}

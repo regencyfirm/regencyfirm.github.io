@@ -283,7 +283,7 @@ async function saveOrder1() {
   if (!h) { h = { pid: o.pid, kn: ['first'] }; S.hist.unshift(h); S.hist = S.hist.slice(0, 80); }
   const item = { pid: o.pid, fair: o.fair, party: o.party, o: { pid: o.pid, code: o.code, test: !!o.test, lines: lines } };
   if (e) { item.o.chg = 'c' + pid(); item.o.kn = h.kn.slice(); h.kn.push(item.o.chg); item.was = e.was; h.back = e.back; }
-  Object.assign(h, { party: o.party, code: o.code, fair: o.fair, pcs: pcsOf(lines), rs: ordRs(o), test: !!o.test, at: nowTx(), lines: lines, cx: 0, wait: 1 }); delete h.err; delete h.conf; delete h.note;
+  Object.assign(h, { party: o.party, code: o.code, fair: o.fair, pcs: pcsOf(lines), rs: ordRs(o), test: !!o.test, at: nowTx(), lines: lines, cx: 0, wait: 1 }); delete h.err; delete h.conf; delete h.note; delete h.miss;
   const kept = await putOut(h, item); S.ord = null; UNDO = []; camOff(); await saveChain; await DB.del('kv', 'ord').catch(() => {}); buzz([20, 40, 20]);
   doneScreen(h, true); if (!kept) toast('This phone is full: keep the app open until the order is sent'); flush();
 }
@@ -304,7 +304,7 @@ function doneScreen(h, now) {
 function doneState() {   // sent or still waiting: told in place, the copy gets its order number
   const h = S.doneH, el = $('dst'); if (!h || !el) return; const w = S.ob.some(x => x.pid === h.pid);
   el.innerHTML = (h.conf || h.err || h.cx ? '' : '<div class="tick">' + ico('ok') + '</div>') + '<h2>' + (h.conf ? 'The office changed this order' : h.cx ? 'Cancelled' : h.no ? 'Order ' + h.no : 'Saved on this phone') + '</h2><p class="sm mut" style="margin:4px 0 0">' + fmt(h.pcs) + ' pcs · ' + (w ? 'goes to the office as soon as there is signal' : h.cx ? 'counts nowhere' : 'with the office') + '</p>' +
-    (h.err ? '<p class="warn sm">' + esc(h.err) + '</p>' : '') + (h.hold ? '<p class="warn sm">On hold: waits for Niraj or the owner</p>' : '') + (h.note ? '<p class="sm" style="color:var(--amb);font-weight:600">' + esc(h.note) + '</p>' : '') +
+    (h.err ? '<p class="warn sm">' + esc(h.err) + '</p>' : '') + (h.hold ? '<p class="warn sm">On hold: waits for Niraj or the owner</p>' : '') + (h.miss && h.miss.length && !h.cx ? '<div class="miss"><b>Not enough left: somebody booked first</b>' + h.miss.map(m => '<span>' + esc(m[0] + '  ' + szTxt(m[0], m[1])) + (m[2] === 'BO' ? ' · on back-order' : ' · extra, still to be made') + '</span>').join('') + '<span>Tell the party.</span></div>' : h.note ? '<p class="sm" style="color:var(--amb);font-weight:600">' + esc(h.note) + '</p>' : '') +
     (h.conf ? '<p class="sm">' + (h.conf.cancelled ? 'It was cancelled there' : 'It now has ' + fmt(h.conf.pcs) + ' pcs') + '. Your version has ' + fmt(h.pcs) + '.</p><div class="acts2"><button type="button" class="btn ghost" id="cof">Keep the office\'s</button><button type="button" class="btn" id="cmi">Put mine</button></div>' : '');
   if ($('cof')) { $('cof').onclick = async () => { const c = h.conf; h.lines = c.lines; h.pcs = c.pcs; h.rs = 0; h.cx = c.cancelled ? 1 : 0; h.kn.push(c.cur); delete h.conf; await DB.put('kv', 'hist', S.hist); doneScreen(h); };
     $('cmi').onclick = async () => { const c = h.conf; h.kn.push(c.cur); delete h.conf; const it = { pid: h.pid, fair: h.fair, party: h.party, was: c.cancelled ? [] : c.lines, o: { pid: h.pid, code: h.code, test: !!h.test, lines: h.lines, chg: 'c' + pid(), kn: h.kn.slice(), cancel: h.cx ? 1 : undefined } }; h.kn.push(it.o.chg); h.back = { lines: c.lines, pcs: c.pcs, cx: c.cancelled ? 1 : 0 }; await putOut(h, it); doneScreen(h); flush(); }; }
@@ -316,7 +316,7 @@ async function changeOrder(h) {
 }
 async function cancelOrder(h) {
   const it = { pid: h.pid, fair: h.fair, party: h.party, was: h.test ? [] : h.lines, o: { pid: h.pid, code: h.code, test: !!h.test, lines: h.lines, chg: 'c' + pid(), kn: h.kn.slice(), cancel: 1 } };
-  h.back = { lines: h.lines, pcs: h.pcs, cx: 0 }; h.kn.push(it.o.chg); h.cx = 1; delete h.err; delete h.note; await putOut(h, it); buzz([20, 40, 20]); if (S.view === 'done' && S.doneH === h) doneScreen(h); flush();
+  h.back = { lines: h.lines, pcs: h.pcs, cx: 0 }; h.kn.push(it.o.chg); h.cx = 1; delete h.err; delete h.note; delete h.miss; await putOut(h, it); buzz([20, 40, 20]); if (S.view === 'done' && S.doneH === h) doneScreen(h); flush();
 }
 async function takeOver() {   // a phone died: its open order, copied every 30 seconds, carries on here
   const m = modal('<h2>Take over an order</h2><p class="sm mut">Orders left open on another phone. Pick one to carry on here.</p><div id="tko"><div class="skel b"></div></div><div class="acts"><button type="button" class="btn ghost" data-c>Close</button></div>', (x, close) => { x.querySelector('[data-c]').onclick = close; });

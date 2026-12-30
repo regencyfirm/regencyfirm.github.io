@@ -5,7 +5,7 @@
    account, so a lost phone carries no IDs. The phone's copy is wiped on sign-out and after 5 days without use.
    Server: Fmp.js in the Regency app (api_fmp* through the main app's doPost, plain-text POSTs). */
 'use strict';
-const VER = '2026-12-30b';
+const VER = '2026-12-30c';
 const Q = new URLSearchParams(location.search);
 const API = Q.get('api') || 'https://script.google.com/macros/s/AKfycbwoCvLVjMpwo2BGd6uI_JyBPwTSpCSXsK3ePJZ4EWqN51uE-QhdabSFTRNRWLPjGd0Jbw/exec';
 const IDLE = 5 * 864e5;                  // 5 days without use = the phone forgets everything
@@ -177,12 +177,14 @@ function docRow(d, opt) {
 
 /* ---------------------------------------------------------------- start: draw from the phone's copy first, then ask the server */
 (async function start() {
+  const first = !window.ONPHONE;   // the very first opening: nothing is kept yet, so the sign-in page shows before the phone's store is asked; the lettering follows
+  if (first) { signIn(); requestAnimationFrame(() => setTimeout(() => { if (window.letters) window.letters(); }, 250)); }
   try {
     const [sess, last] = await Promise.all([DB.get('sess'), DB.get('last')]);
     if (sess && last && Date.now() - last > IDLE) { await wipe('Not used for 5 days: this phone forgot the list. Please sign in again.'); return boot(); }
     if (sess) { const [d, rec, x, out] = await Promise.all(['D', 'rec', 'X', 'out'].map(DB.get)); S.sess = sess; S.D = d || null; S.rec = rec || []; S.X = x || null; S.out = out || []; }
   } catch (e) { /* private mode: works for this visit only */ }
-  if (!S.sess) signIn(); else { touch(); draw(); refresh(); }
+  if (!S.sess) { if (!first) signIn(); } else { touch(); draw(); refresh(); }
   boot();
 })();
 function boot() {

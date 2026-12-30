@@ -1,7 +1,7 @@
 /* Regency Fair: keeps the app on the phone so it opens at once with or without internet.
    Change VER on every release: the phone picks up the new files the next time it opens the app. */
-const VER = 'fair-2026-12-30d';
-const FILES = ['./', 'index.html', 'words.js', 'practice.js', 'book.js', 'guide.js', 'zxing.js', 'app.js', 'manifest.json', 'fonts/montserrat.woff2', 'fonts/newsreader.woff2',
+const VER = 'fair-2026-12-30f';
+const FILES = ['./', 'index.html', 'words.js', 'practice.js', 'book.js', 'board.js', 'guide.js', 'zxing.js', 'app.js', 'manifest.json', 'fonts/montserrat.woff2', 'fonts/newsreader.woff2',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-192-mask.png', 'icons/icon-512-mask.png', 'icons/apple-180.png'];
 const LIB = 'https://cdn.jsdelivr.net/';   // the Excel library for the Office tab, kept after its first use
 

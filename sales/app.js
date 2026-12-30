@@ -2,7 +2,7 @@
    Everything it shows is kept in the phone's own store (IndexedDB) and drawn from there first; the server (Sap.js in the Regency app)
    is asked in the background. Orders, visits, payment notes, papers (drop.js) and money collected at the shop go into an outbox and are sent when the signal is back. */
 'use strict';
-const VER = '2026-12-30y';
+const VER = '2026-12-30z';
 const Q = new URLSearchParams(location.search);
 const API = Q.get('api') || 'https://script.google.com/macros/s/AKfycbwoCvLVjMpwo2BGd6uI_JyBPwTSpCSXsK3ePJZ4EWqN51uE-QhdabSFTRNRWLPjGd0Jbw/exec';
 const TEST = Q.has('test');
@@ -197,14 +197,19 @@ function wireZones() { document.querySelectorAll('[data-zz]').forEach(b => b.onc
 async function setZone(z) { S.zone = z; keep('zone', z); S.D = await DB.get('kv', 'D' + z).catch(() => null) || null; if (S.zone !== z) return; await sugLoad(); go(S.tab); refresh(true); }
 
 /* ---------------------------------------------------------------- start: draw from the phone's copy first, then ask the server */
-const LOADED = document.readyState === 'complete' ? Promise.resolve() : new Promise(ok => document.addEventListener('DOMContentLoaded', ok, { once: true }));   // the other files (cat.js, rs.js ...) come after this one: signing in does not wait for them
+const LOADED = window.REST || (document.readyState === 'complete' ? Promise.resolve() : new Promise(ok => document.addEventListener('DOMContentLoaded', ok, { once: true })));   // the other files (cat.js, rs.js ...) come after this one (index.html): signing in does not wait for them
 (async function start() {
+  const first = !window.ONPHONE, rest = () => { if (window.restGo) window.restGo(); };   // the very first opening: the sign-in page at once, then the other files (index.html)
+  if (first) {   // finding the phone's Telugu and Hindi letters took half of the drawing: those two words come a moment after the page (their buttons keep their size)
+    signIn(); const L = [...document.querySelectorAll('.wbr [data-wl]')].filter(b => b.dataset.wl !== 'en' && b.dataset.wl !== wL).map(b => [b, b.textContent]); L.forEach(x => { x[0].textContent = ''; });
+    requestAnimationFrame(() => setTimeout(() => { rest(); setTimeout(() => L.forEach(x => { x[0].textContent = x[1]; }), 30); }, 0));
+  }
   try {
     const [sess, zone, ob, hist, ord, dr] = await Promise.all([DB.get('kv', 'sess'), DB.get('kv', 'zone'), DB.all('outbox'), DB.get('kv', 'hist'), DB.get('kv', 'ord'), DB.get('kv', 'dr')]);
     Object.assign(S, { sess: sess || null, zone: zone || 0, ob: (ob || []).sort((a, b) => a.t - b.t), hist: hist || [], ord: ord || null, dr: dr || [] });
-    if (S.sess) { const [D, Kk, C, cp] = await Promise.all([DB.get('kv', 'D' + S.zone), DB.get('kv', 'K'), DB.get('kv', 'C'), DB.get('kv', 'cpick')]); S.D = D || null; S.K = Kk || null; S.C = C || null; S.cp = cp || []; await LOADED; await Promise.all([sugLoad(), trvLoad()]); }
+    if (S.sess) { rest(); const [D, Kk, C, cp] = await Promise.all([DB.get('kv', 'D' + S.zone), DB.get('kv', 'K'), DB.get('kv', 'C'), DB.get('kv', 'cpick')]); S.D = D || null; S.K = Kk || null; S.C = C || null; S.cp = cp || []; await LOADED; await Promise.all([sugLoad(), trvLoad()]); }
   } catch (e) { /* private mode: works for this visit only */ }
-  if (!S.sess) signIn(); else { await LOADED; go(tabs()[0]); }
+  if (!S.sess) { if (!first) signIn(); } else { await LOADED; go(tabs()[0]); }
   setInterval(() => { if (S.ob.length) flush(); }, T.out); setInterval(() => refresh(), T.ref);
   window.addEventListener('online', () => { flush(); refresh(); });
   document.addEventListener('visibilitychange', () => { if (!document.hidden) { flush(); if (!S.D || Date.now() - (S.D.got || 0) > 120000) refresh(); } });
