@@ -289,7 +289,7 @@ async function saveOrder1() {
 }
 
 /* ---------------------------------------------------------------- an order taken on this phone: its copy, change, cancel */
-const ordState = h => h.conf ? '<span class="tag red">Changed in the office</span>' : h.err ? '<span class="tag red">' + esc(h.err) + '</span>' : S.ob.some(x => x.pid === h.pid) ? '<span class="tag amb">Waiting to send</span>' : h.cx ? '<span class="tag red">Cancelled</span>' : h.no ? '<span class="tag ao">Order ' + h.no + '</span>' : '<span class="tag amb">Waiting to send</span>';
+const ordState = h => h.conf ? '<span class="tag red">Changed by somebody else</span>' : h.err ? '<span class="tag red">' + esc(h.err) + '</span>' : S.ob.some(x => x.pid === h.pid) ? '<span class="tag amb">Waiting to send</span>' : h.cx ? '<span class="tag red">Cancelled</span>' : h.no ? '<span class="tag ao">Order ' + h.no + '</span>' : '<span class="tag amb">Waiting to send</span>';
 function doneScreen(h, now) {
   S.view = 'done'; S.doneH = h; const can = h.lines && !h.cx;
   app().innerHTML = topBar(h.party, h.at, '<button type="button" class="lnk" id="dback" aria-label="Back">' + ico('back') + '</button>') + '<div class="wrap"><div class="sh don"><div id="dst"></div></div>' + (can ? '<div class="sh cpw" id="dpv"><p class="sm mut">Making the order copy…</p></div>' : '') +
@@ -297,16 +297,16 @@ function doneScreen(h, now) {
     '<div class="bar"><div class="in2"><div class="row">' + (can ? '<button type="button" class="' + (now ? 'sid' : 'big1') + '" id="dwa" disabled' + (now ? ' style="width:112px"' : '') + '>' + (now ? ico('share') + 'WhatsApp copy' : 'Send copy on WhatsApp') + '</button>' : '') + (now ? '<button type="button" class="big1" id="dnew">Next party</button>' : '') + '</div></div></div>');
   pill(); window.scrollTo(0, 0); $('dback').onclick = home; if ($('dnew')) $('dnew').onclick = () => partyPick();
   if ($('dchg')) $('dchg').onclick = () => changeOrder(h);
-  const ask = () => { const b = $('dcan'), on = Date.now() - (S.canAt && S.canAt[h.pid] || 0) < 4000; if (b) { b.style.color = on ? 'var(--deep)' : ''; b.lastChild.nodeValue = on ? 'Tap again to cancel' : 'Cancel order'; } return on; };   // the first tap stands even when an answer redraws the page in between
-  if ($('dcan')) { if (ask()) setTimeout(() => { if (S.doneH === h) ask(); }, 4100); $('dcan').onclick = () => { if (ask()) { S.canAt = null; return cancelOrder(h); } S.canAt = { [h.pid]: Date.now() }; ask(); setTimeout(() => { if (S.doneH === h) ask(); }, 4100); }; }
+  if ($('dcan')) $('dcan').onclick = () => modal('<h2>Cancel this order?</h2><p class="mut sm">' + esc(h.party) + ' · ' + fmt(h.pcs) + ' pcs. It can be opened again.</p><input class="in" id="cwhy" maxlength="120" placeholder="Why? e.g. the shop called it off" autocomplete="off" aria-label="Why is it cancelled?"><div class="acts"><button type="button" class="btn ghost" data-n>Back</button><button type="button" class="btn" data-y>Cancel order</button></div>', (m, close) => {
+    const i = m.querySelector('#cwhy'); i.focus(); m.querySelector('[data-n]').onclick = close; m.querySelector('[data-y]').onclick = () => { const w = i.value.trim(); if (!w) return toast('Write in a few words why'); close(); cancelOrder(h, w); }; });
   doneState(); if (can) copyShow(h);
 }
 function doneState() {   // sent or still waiting: told in place, the copy gets its order number
   const h = S.doneH, el = $('dst'); if (!h || !el) return; const w = S.ob.some(x => x.pid === h.pid);
-  el.innerHTML = (h.conf || h.err || h.cx ? '' : '<div class="tick">' + ico('ok') + '</div>') + '<h2>' + (h.conf ? 'The office changed this order' : h.cx ? 'Cancelled' : h.no ? 'Order ' + h.no : 'Saved on this phone') + '</h2><p class="sm mut" style="margin:4px 0 0">' + fmt(h.pcs) + ' pcs · ' + (w ? 'goes to the office as soon as there is signal' : h.cx ? 'counts nowhere' : 'with the office') + '</p>' +
-    (h.err ? '<p class="warn sm">' + esc(h.err) + '</p>' : '') + (h.hold ? '<p class="warn sm">On hold: waits for Niraj or the owner</p>' : '') + (h.miss && h.miss.length && !h.cx ? '<div class="miss"><b>Not enough left: somebody booked first</b>' + h.miss.map(m => '<span>' + esc(m[0] + '  ' + szTxt(m[0], m[1])) + (m[2] === 'BO' ? ' · on back-order' : ' · extra, still to be made') + '</span>').join('') + '<span>Tell the party.</span></div>' : h.note ? '<p class="sm" style="color:var(--amb);font-weight:600">' + esc(h.note) + '</p>' : '') +
-    (h.conf ? '<p class="sm">' + (h.conf.cancelled ? 'It was cancelled there' : 'It now has ' + fmt(h.conf.pcs) + ' pcs') + '. Your version has ' + fmt(h.pcs) + '.</p><div class="acts2"><button type="button" class="btn ghost" id="cof">Keep the office\'s</button><button type="button" class="btn" id="cmi">Put mine</button></div>' : '');
-  if ($('cof')) { $('cof').onclick = async () => { const c = h.conf; h.lines = c.lines; h.pcs = c.pcs; h.rs = 0; h.cx = c.cancelled ? 1 : 0; h.kn.push(c.cur); delete h.conf; await DB.put('kv', 'hist', S.hist); doneScreen(h); };
+  el.innerHTML = (h.conf || h.err || h.cx ? '' : '<div class="tick">' + ico('ok') + '</div>') + '<h2>' + (h.conf ? 'Somebody else changed this order' : h.cx ? 'Cancelled' : h.no ? 'Order ' + h.no : 'Saved on this phone') + '</h2><p class="sm mut" style="margin:4px 0 0">' + fmt(h.pcs) + ' pcs · ' + (w ? 'goes to the office as soon as there is signal' : h.cx ? 'counts nowhere' : 'with the office') + (h.by ? ' · taken by ' + esc(h.by) : '') + '</p>' + (h.ch && !h.conf ? '<p class="sm mut chl" style="margin:4px 0 0">' + String(h.ch).split('\n').map(esc).join('<br>') + '</p>' : '') +
+    (h.err ? '<p class="warn sm">' + esc(h.err) + '</p>' : '') + (h.hold ? '<p class="warn sm">On hold: waits for Niraj or the owner</p>' : '') + (h.miss && h.miss.length && !h.cx ? '<div class="miss"><b>Not enough left: somebody booked first</b>' + h.miss.map(m => '<span>' + esc(m[0] + '  ' + szTxt(m[0], m[1])) + (m[2] === 'BO' ? ' · on back-order' : ' · extra, still to be made') + '</span>').join('') + '<span>Tell the party.</span></div>' : h.note && !String(h.ch || '').endsWith(h.note) ? '<p class="sm" style="color:var(--amb);font-weight:600">' + esc(h.note) + '</p>' : '') +
+    (h.conf ? '<p class="sm">' + (h.conf.cancelled ? 'It was cancelled there' : 'It now has ' + fmt(h.conf.pcs) + ' pcs') + '. Your version has ' + fmt(h.pcs) + '.' + (h.conf.ch ? '<br>' + esc(h.conf.ch.split('\n').pop()) : '') + '</p><div class="acts2"><button type="button" class="btn ghost" id="cof">Keep that one</button><button type="button" class="btn" id="cmi">Put mine</button></div>' : '');
+  if ($('cof')) { $('cof').onclick = async () => { const c = h.conf; h.lines = c.lines; h.pcs = c.pcs; h.rs = 0; h.cx = c.cancelled ? 1 : 0; h.ch = c.ch || h.ch; h.kn.push(c.cur); delete h.conf; await DB.put('kv', 'hist', S.hist); doneScreen(h); };
     $('cmi').onclick = async () => { const c = h.conf; h.kn.push(c.cur); delete h.conf; const it = { pid: h.pid, fair: h.fair, party: h.party, was: c.cancelled ? [] : c.lines, o: { pid: h.pid, code: h.code, test: !!h.test, lines: h.lines, chg: 'c' + pid(), kn: h.kn.slice(), cancel: h.cx ? 1 : undefined } }; h.kn.push(it.o.chg); h.back = { lines: c.lines, pcs: c.pcs, cx: c.cancelled ? 1 : 0 }; await putOut(h, it); doneScreen(h); flush(); }; }
 }
 async function changeOrder(h) {
@@ -314,8 +314,31 @@ async function changeOrder(h) {
   const p = party(h.code) || []; S.fresh = null; S.szOpen = false; UNDO = [];
   S.ord = { pid: h.pid, fair: h.fair, code: h.code, party: h.party, exec: p[3], test: h.test, lines: linesIn(h.lines), cur: null, started: Date.now(), boOk: {}, edit: { no: h.no, was: h.test || h.cx ? [] : h.lines, back: { lines: h.lines, pcs: h.pcs, cx: h.cx } } }; keepOrd(); orderScreen();
 }
-async function cancelOrder(h) {
-  const it = { pid: h.pid, fair: h.fair, party: h.party, was: h.test ? [] : h.lines, o: { pid: h.pid, code: h.code, test: !!h.test, lines: h.lines, chg: 'c' + pid(), kn: h.kn.slice(), cancel: 1 } };
+/* Everybody's orders (owner 31 Dec, t305): the office and Rahul open any order, change or cancel it like their own; the phone that took it is told */
+async function allOrders() {
+  S.view = 'all'; app().innerHTML = topBar('All orders', S.F.fair.name, '<button type="button" class="lnk" id="aback" aria-label="Back">' + ico('back') + '</button>') + '<div class="wrap"><input class="in" id="aq" placeholder="Party, order no. or salesman" autocomplete="off" aria-label="Find an order"><div class="sh" id="abox" style="margin-top:12px"><div class="skel b"></div></div></div>'; pill(); window.scrollTo(0, 0); $('aback').onclick = home;
+  let L; try { L = await call('api_fr5Orders', S.F.fair.name); } catch (e) { if ($('abox')) $('abox').innerHTML = '<p class="warn sm">' + esc(S.net ? e.message : 'This needs the internet.') + '</p>'; return; }
+  const draw = () => { const box = $('abox'); if (!box) return; const q = $('aq').value.trim().toUpperCase(), M = L.filter(x => !q || String(x[0]) === q || (x[1] + ' ' + x[3]).toUpperCase().includes(q)).slice(0, 60);
+    box.innerHTML = M.map(x => '<button type="button" class="row" data-no="' + x[0] + '"><span class="m"><b>' + esc(x[1]) + '</b><span class="xs mut">' + esc(x[3] + ' · ' + x[4]) + '</span>' + (x[7] ? '<span class="xs mut">' + esc(x[7]) + '</span>' : '') + '</span><span class="r"><b' + (x[5] ? ' style="text-decoration:line-through"' : '') + '>' + fmt(x[2]) + ' pcs</b><span class="tag ' + (x[5] ? 'red' : 'ao') + '">' + (x[5] ? 'Cancelled' : 'Order ' + x[0]) + '</span></span></button>').join('') || '<p class="sm mut">No order by that name.</p>';
+    box.querySelectorAll('[data-no]').forEach(b => b.onclick = () => openOrder(+b.dataset.no).then(h => { if (h) doneScreen(h); }).catch(e => toast(S.net ? e.message : 'This needs the internet.'))); };
+  $('aq').oninput = draw; draw();
+}
+async function openOrder(no) {   // the order as it is on the sheet now, put with this phone's orders; one that still waits to go stays as it is here
+  const x = await call('api_fairOrder', S.F.fair.name, no); if (!x.pid) { await ask('Order ' + no, 'This one was taken on the computer in the old way. Change it there: Sales, Fairs, Take orders.', 'OK', 'Close'); return null; }
+  let h = S.hist.find(y => y.pid === x.pid); if (h && (h.conf || S.ob.some(y => y.pid === x.pid))) return h;
+  if (!h) { h = { pid: x.pid, kn: [], by: x.by === S.sess.user.id ? '' : cap(x.by) }; S.hist.unshift(h); S.hist = S.hist.slice(0, 80); }
+  const cx = x.status === 'Cancelled'; Object.assign(h, { no: x.no, party: x.party, code: x.code, fair: S.F.fair.name, pcs: x.pcs, rs: 0, test: !!x.test && !cx, at: x.at, lines: x.lines, cx: cx ? 1 : 0, wait: 0, ch: x.ch }); h.kn.push(x.chg || 'first'); delete h.err; delete h.note; delete h.miss; delete h.back;
+  await DB.put('kv', 'hist', S.hist).catch(() => {}); return h;
+}
+let chBusy = false;
+async function chIn() {   // an order of this phone that somebody else changed: the new one comes here by itself, with who and when
+  const C = (S.bal && S.bal.ch) || {}; if (chBusy) return; chBusy = true;
+  try { for (const h of S.hist.slice()) { const c = C[h.pid]; if (!c || h.fair !== S.F.fair.name || h.kn.includes(c[0]) || h.conf || S.ob.some(x => x.pid === h.pid) || (S.ord && S.ord.pid === h.pid)) continue;
+    if (!(await openOrder(c[1]))) continue; h.note = String(h.ch || '').split('\n').pop(); DB.put('kv', 'hist', S.hist).catch(() => {}); toast(h.party + ' · ' + h.note); buzz([40, 60, 40]); if (S.view === 'home') home(); else if (S.view === 'done' && S.doneH === h) doneScreen(h); }
+  } catch (e) { /* with the next balance */ } finally { chBusy = false; }
+}
+async function cancelOrder(h, why) {
+  const it = { pid: h.pid, fair: h.fair, party: h.party, was: h.test ? [] : h.lines, o: { pid: h.pid, code: h.code, test: !!h.test, lines: h.lines, chg: 'c' + pid(), kn: h.kn.slice(), cancel: 1, why: why } };
   h.back = { lines: h.lines, pcs: h.pcs, cx: 0 }; h.kn.push(it.o.chg); h.cx = 1; delete h.err; delete h.note; delete h.miss; await putOut(h, it); buzz([20, 40, 20]); if (S.view === 'done' && S.doneH === h) doneScreen(h); flush();
 }
 async function takeOver() {   // a phone died: its open order, copied every 30 seconds, carries on here

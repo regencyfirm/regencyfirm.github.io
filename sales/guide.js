@@ -56,6 +56,13 @@ Tap a design for its big photo, sizes left and other colours. | పెద్ద 
 Add a photo of the ticket and the lodge bill. | టికెట్, లాడ్జ్ బిల్లు ఫోటో పెట్టండి. | टिकट और लॉज के बिल की फोटो लगाएँ।
 No spending that day? Open the day and tap [No expense]. | ఆ రోజు ఖర్చు లేదా? ఆ రోజు తెరిచి [No expense] నొక్కండి. | उस दिन खर्च नहीं? दिन खोलकर [No expense] दबाएँ।
 [Sent back] = Mahesh needs a change. The reason is under the day. | [Sent back] = మహేష్‌కి మార్పు కావాలి. కారణం ఆ రోజు కింద ఉంటుంది. | [Sent back] = महेश को बदलाव चाहिए। वजह उसी दिन के नीचे है।`,
+  leave: `Tap [Ask for leave] and pick the first and the last day. | [Ask for leave] నొక్కి మొదటి, చివరి రోజు ఎంచుకోండి. | [Ask for leave] दबाकर पहला और आखिरी दिन चुनें।
+Only half a day? Tick [Half day only]. Write the reason in a few words. | సగం రోజేనా? [Half day only] టిక్ చేయండి. కారణం కొన్ని మాటల్లో రాయండి. | सिर्फ़ आधा दिन? [Half day only] पर टिक करें। वजह कुछ शब्दों में लिखें।
+Niraj, Mahesh or the owner say yes or no. The answer stands beside your leave. | నీరజ్, మహేష్ లేదా ఓనర్ అవును లేదా కాదు చెబుతారు. సమాధానం మీ సెలవు పక్కన ఉంటుంది. | नीरज, महेश या मालिक हाँ या ना कहते हैं। जवाब आपकी छुट्टी के पास दिखता है।
+On your day off, Today shows no visits. | మీ సెలవు రోజున Todayలో విజిట్లు కనిపించవు. | छुट्टी के दिन Today में कोई विज़िट नहीं दिखती।`,
+  rep: `Your own sale: this week, this month and this year, beside your target. | మీ సొంత అమ్మకం: ఈ వారం, ఈ నెల, ఈ సంవత్సరం, టార్గెట్‌తో పాటు. | आपकी अपनी बिक्री: इस हफ़्ते, इस महीने और इस साल, टारगेट के साथ।
+[My biggest parties] opens your parties by sale. Tap one to open it. | [My biggest parties] అమ్మకం ప్రకారం మీ పార్టీలను తెరుస్తుంది. ఒకటి నొక్కితే తెరుచుకుంటుంది. | [My biggest parties] में आपकी पार्टियाँ बिक्री के हिसाब से हैं। खोलने के लिए एक दबाएँ।
+It is on Today every Monday, and under ⋯ on every other day. | ప్రతి సోమవారం Todayలో ఉంటుంది, మిగతా రోజుల్లో ⋯ కింద. | हर सोमवार Today पर होती है, बाकी दिन ⋯ के अंदर।`,
   ofr: `These parties are running short of core designs. | ఈ పార్టీల దగ్గర కోర్ డిజైన్లు అయిపోతున్నాయి. | इन पार्टियों के पास कोर डिज़ाइन कम हो रहे हैं।
 The figure is how many pieces to offer. | ఆ అంకె ఎన్ని పీసులు చెప్పాలో చూపిస్తుంది. | अंक बताता है कि कितने पीस देने हैं।
 Tap a party: its order opens with what it needs. | పార్టీని నొక్కండి: కావాల్సిన వాటితో ఆర్డర్ తెరుచుకుంటుంది. | पार्टी दबाएँ: ज़रूरत के साथ उसका ऑर्डर खुलता है।

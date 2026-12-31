@@ -3,7 +3,7 @@
    the order being taken (saved on every tap) and the orders waiting to send (outbox). Booking itself is in book.js. The server is the
    Regency app (Fap.js, Fr5.js). */
 'use strict';
-const VER = '2026-12-31a';
+const VER = '2026-12-31p';
 const Q = new URLSearchParams(location.search);
 const API = Q.get('api') || 'https://script.google.com/macros/s/AKfycbwoCvLVjMpwo2BGd6uI_JyBPwTSpCSXsK3ePJZ4EWqN51uE-QhdabSFTRNRWLPjGd0Jbw/exec';
 const TEST = Q.has('test');   // short timers for the checks before go-live
@@ -23,9 +23,12 @@ const pid = () => 'P' + Date.now().toString(36) + Math.random().toString(36).sli
 
 /* ---------------------------------------------------------------- the phone's own store */
 const DB = (() => {
+  /* the photos got a new look (white, 30 Dec): the small copies kept on this phone are thrown away once; change LOOK when it happens again */
+  const LOOK = 'white-2', fresh = d => new Promise((ok, no) => { const t = d.transaction(['kv', 'thumbs'], 'readwrite'), kv = t.objectStore('kv'), g = kv.get('look');
+    g.onsuccess = () => { if (g.result !== LOOK) { t.objectStore('thumbs').clear(); kv.put(LOOK, 'look'); } }; t.oncomplete = () => ok(d); t.onerror = () => no(t.error); });
   let p; const open = () => p || (p = new Promise((ok, no) => { const r = indexedDB.open('regency-fair', 1);
     r.onupgradeneeded = () => ['kv', 'outbox', 'thumbs'].forEach(n => { if (!r.result.objectStoreNames.contains(n)) r.result.createObjectStore(n); });
-    r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); }));
+    r.onsuccess = () => fresh(r.result).then(ok, () => ok(r.result)); r.onerror = () => no(r.error); }));
   const tx = (st, mode, f) => open().then(d => new Promise((ok, no) => { const t = d.transaction(st, mode), r = f(t.objectStore(st)); t.oncomplete = () => ok(r && r.result); t.onerror = () => no(t.error); }));
   return { get: (s, k) => tx(s, 'readonly', o => o.get(k)), put: (s, k, v) => tx(s, 'readwrite', o => o.put(v, k)), del: (s, k) => tx(s, 'readwrite', o => o.delete(k)),
     all: s => tx(s, 'readonly', o => o.getAll()), keys: s => tx(s, 'readonly', o => o.getAllKeys()), clear: s => tx(s, 'readwrite', o => o.clear()) };
@@ -199,11 +202,14 @@ function lastFor(code, d) {   // last fair pieces of this design, else of its fa
   if (!hit.length && f) { hit = L.lines.filter(l => fam[l[0]] === f); via = hit.length ? hit.map(l => l[0]).filter((x, i, a) => a.indexOf(x) === i).join(', ') : ''; }
   if (!hit.length) return null; const q = z9(); hit.forEach(l => l[2].forEach((x, i) => { q[i] += x; })); return { q: q, via: via };
 }
-async function thumb(img, d) {
-  const id = (fd().ph || {})[d]; if (!id || !img) return; S.th = S.th || {};
+const ftMark = src => new Promise(ok => {   // the photo of another fit (server: Rph.js phFit_) with 'Other fit' written on it: only for the screen, the kept copy stays clean
+  const im = new Image(); im.onerror = () => ok(src); im.onload = () => { const w = im.naturalWidth, h = im.naturalHeight, c = document.createElement('canvas'), g = c.getContext('2d'), b = Math.round(h * .14), y = Math.round(h * .7); c.width = w; c.height = h; g.drawImage(im, 0, 0);
+    g.fillStyle = '#393185'; g.fillRect(0, y, w, b); g.fillStyle = '#fff'; g.font = '700 ' + Math.round(Math.min(b * .74, w * .17)) + 'px Montserrat, Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('Other fit', w / 2, y + b / 2); ok(c.toDataURL('image/jpeg', .86)); }; im.src = src; });
+async function thumb(img, d) {   // the photo of another fit stands in only on the screen; the order copy for the party (book.js) takes only ph
+  const own = (fd().ph || {})[d], id = own || (fd().fit || {})[d]; if (!id || !img) return; S.th = S.th || {};
   let src = S.th[id] || (S.th[id] = await DB.get('thumbs', id).catch(() => null));
   if (!src && S.net && !(S.thNo = S.thNo || {})[id]) { S.thNo[id] = 1; src = S.th[id] = await thumbGet(id) || (S.sess && (await call('api_fapThumbs', [id]).catch(() => ({})) || {})[id]) || null; if (src) DB.put('thumbs', id, src).catch(() => {}); }   // not on the phone yet: fetched when it is looked at
-  if (src) { img.src = src; img.alt = d; }
+  if (src) { img.src = own ? src : S.th['f:' + id] || (S.th['f:' + id] = await ftMark(src)); img.alt = own ? d : d + ', photo of another fit'; }
 }
 async function thumbGet(id) {   // the small picture straight from Google's picture address, as text for the phone's own store; '' = not there
   const c = new AbortController(), t = setTimeout(() => c.abort(), 20000);
@@ -290,14 +296,14 @@ function home() {
     '<div class="wrap">' + (oldList() ? '<div class="banner">' + ico('load') + '<span>The stock list changed after this phone loaded it. Tap Load again.</span></div>' : '') + (F ? '' : '<div class="sh" style="padding:14px"><p style="margin:0">Load the fair the evening before, on Wi-Fi. Orders then work without internet.</p></div>') +
     (F ? (pd ? '<button type="button" class="btn" id="hprac" style="margin-bottom:12px;padding:22px;font-size:19px">Open practice</button>' : '') + (open ? '<button type="button" class="btn" id="hcarry" style="margin-bottom:12px">Carry on: ' + esc(S.ord.party) + ', ' + fmt(ordPcs(S.ord)) + ' pcs</button>' : '') +
       '<button type="button" class="btn' + (pd || open ? ' ghost' : '') + '" id="hnew" style="margin-bottom:12px;padding:' + (pd || open ? '16px' : '22px;font-size:19px') + '">' + (pd ? 'New real order' : 'New order') + '</button>' : '<button type="button" class="btn" id="hload" style="margin-bottom:12px;padding:22px;font-size:19px">Load fair</button>') + mine +
-    '<p class="sm mut" id="lfst" role="status" style="margin:0 2px 12px" hidden></p>' + (F ? '<div class="gr3">' + ab('hload', 'load', 'Load again') + (u.board ? ab('hbrd', 'up', F.me ? 'My parties' : 'Live board') : '') + ab('hlow', 'low', 'Running out') + (u.ofc || u.see ? ab('hofc', 'ofc', 'Office') : '') + (prCan() && !pd ? ab('hprac', 'prac', 'Practice') : '') + '</div>' : '') +
+    '<p class="sm mut" id="lfst" role="status" style="margin:0 2px 12px" hidden></p>' + (F ? '<div class="gr3">' + ab('hload', 'load', 'Load again') + (u.board ? ab('hbrd', 'up', F.me ? 'My parties' : 'Live board') : '') + ab('hlow', 'low', 'Running out') + (u.ofc || u.see ? ab('hofc', 'ofc', 'Office') : '') + (prCan() && !pd ? ab('hprac', 'prac', 'Practice') : '') + (u.all ? ab('hallo', 'order', 'All orders') : '') + '</div>' : '') +
     (H.length ? '<div class="sh"><h3>Orders on this phone</h3>' + H.slice(0, S.hAll ? 80 : 6).map(row).join('') + (H.length > 6 && !S.hAll ? '<button type="button" class="more1" id="hall">All ' + H.length + ' orders</button>' : '') + '</div>' : '') + '</div>';
   pill(); if (S.lfst) lfSay(S.lfst);
   if ($('hprac')) $('hprac').onclick = prHome; if ($('hcarry')) $('hcarry').onclick = () => orderScreen();
   if ($('hnew')) $('hnew').onclick = async () => { if (prDays() && !(await ask('A real order?', 'The fair has not started. A real order takes stock and goes to the office. For practice, use Open practice.', 'Real order', 'Back'))) return;
     if (open && !(await ask('An order is open', S.ord.party + ' has ' + fmt(ordPcs(S.ord)) + ' pcs not saved. A new order clears it.', 'Clear it', 'Keep it'))) return; partyPick(); };
   $('hload').onclick = () => { const f = F && F.fairs; if (f && f.length > 1) return modal('<h2>Load which fair?</h2>' + f.map((n, i) => '<button type="button" class="more1" data-f="' + i + '">' + ico(n === F.fair.name ? 'ok' : 'load') + esc(n) + '</button>').join(''), (m, close) => m.querySelectorAll('[data-f]').forEach(b => b.onclick = () => { close(); loadFair(f[+b.dataset.f]); })); loadFair(F ? F.fair.name : ''); };
-  if ($('hofc')) $('hofc').onclick = () => office(u.ofc ? 'stock' : 'ph'); if ($('hbrd')) $('hbrd').onclick = () => board(); if ($('hmine')) $('hmine').onclick = () => board(); if ($('hlow')) $('hlow').onclick = lowScreen; if ($('hall')) $('hall').onclick = () => { S.hAll = true; home(); };
+  if ($('hofc')) $('hofc').onclick = () => office(u.ofc ? 'stock' : 'ph'); if ($('hbrd')) $('hbrd').onclick = () => board(); if ($('hmine')) $('hmine').onclick = () => board(); if ($('hlow')) $('hlow').onclick = lowScreen; if ($('hallo')) $('hallo').onclick = allOrders; if ($('hall')) $('hall').onclick = () => { S.hAll = true; home(); };
   document.querySelectorAll('[data-h]').forEach(b => b.onclick = () => doneScreen(H[+b.dataset.h]));
   $('hmore').onclick = () => modal('<h2>' + esc(u.name) + '</h2><p class="mut sm">' + esc(u.role) + ' · app ' + VER + ' · phone ' + esc(S.ph) + '</p>' + (F && !pd ? '<button type="button" class="more1" data-t>' + ico('ret') + 'Take over an order (a phone died)</button>' : '') + (F && F.iffy ? '<button type="button" class="more1" data-w>' + ico('order') + 'What if something goes wrong?</button>' : '') + '<button type="button" class="more1" data-o>' + ico('x') + 'Sign out</button><div class="acts"><button type="button" class="btn" data-c>Close</button></div>',
     (m, close) => { const on = (k, f) => { const b = m.querySelector('[data-' + k + ']'); if (b) b.onclick = () => { close(); f(); }; }; on('c', () => {}); on('o', () => signOut()); on('t', takeOver); on('w', whatIf); });
@@ -312,7 +318,7 @@ async function loadFair(name) {
     if (F.user) { S.sess.user = F.user; DB.put('kv', 'sess', S.sess); }
     const first = !S.F; F.bal = null; S.F = F; S.bal = { t: Date.now(), s: F.s, left: F.left, pty: F.pty, ex: F.ex, at: F.at, ls: F.ls };
     await DB.put('kv', 'F', F); await DB.put('kv', 'bal', S.bal);
-    const miss = await thumbAll(Object.values(F.ph || {}), (a, n) => st('Photos ' + fmt(a) + ' of ' + fmt(n)));
+    const miss = await thumbAll(Object.values(F.ph || {}).concat(Object.values(F.fit || {})), (a, n) => st('Photos ' + fmt(a) + ' of ' + fmt(n)));
     st(miss ? plural(miss, 'photo') + ' did not come. Orders work without them; tap Load again later.' : ''); if (S.view === 'home') { if (first) prLand(); else home(); } if (!PR.on) toast('Fair loaded: ' + plural(Object.keys(F.st).length, 'design') + ', ' + F.parties.length + ' parties');
   } catch (e) { st(e.name === 'AbortError' ? 'Google is slow just now. Wait a minute, then tap Load fair again.' : S.net ? e.message : 'No internet: load the fair on Wi-Fi.'); if (b) b.disabled = false; }
 }
@@ -359,10 +365,10 @@ async function flush() {
       S.ob = S.ob.filter(x => x !== it);   // all of this in one go, no waiting in between: a change made this very moment must not be mixed with the older answer
       if (h) { h.no = r.no || h.no; h.wait = 0; delete h.err; }
       if (r.locked) { if (h) { if (h.back) Object.assign(h, h.back); h.note = r.error; } toast(r.error); }   // already in Pratham: the order stays as it was
-      else if (r.conflict) { if (h) h.conf = r; toast((h ? h.party : 'An order') + ': the office changed it. Open it to choose.'); buzz([40, 60, 40]); }
+      else if (r.conflict) { if (h) h.conf = r; toast((h ? h.party : 'An order') + ': somebody else changed it. Open it to choose.'); buzz([40, 60, 40]); }
       else {
         S.recent.push({ t: Date.now(), s: r.s || 0, code: it.o.code, lines: newOf(it), was: it.was || [] }); DB.put('kv', 'recent', S.recent);
-        if (h) { h.hold = r.hold || h.hold || ''; delete h.back; if (r.lines) h.lines = r.lines; delete h.note; delete h.miss; if (r.moved && r.moved.length) { h.miss = r.moved; h.note = r.moved.map(m => m[0] + ': ' + szTxt(m[0], m[1]) + (m[2] === 'BO' ? ' on back-order' : ' as extra')).slice(0, 3).join(' · ') + ', booked by somebody else first'; toast('Order ' + r.no + ', ' + h.note); buzz([40, 60, 40]); }
+        if (h) { if (r.ch) h.ch = r.ch; h.hold = r.hold || h.hold || ''; delete h.back; if (r.lines) h.lines = r.lines; delete h.note; delete h.miss; if (r.moved && r.moved.length) { h.miss = r.moved; h.note = r.moved.map(m => m[0] + ': ' + szTxt(m[0], m[1]) + (m[2] === 'BO' ? ' on back-order' : ' as extra')).slice(0, 3).join(' · ') + ', booked by somebody else first'; toast('Order ' + r.no + ', ' + h.note); buzz([40, 60, 40]); }
           else if (r.freed && r.freed.length) { h.note = r.freed.map(m => m[0] + ': ' + szTxt(m[0], m[1])).slice(0, 3).join(' · ') + ' came from stock after all'; toast('Order ' + r.no + ', ' + h.note); } }
         if (r.hold) toast('Order ' + r.no + ' saved · on hold: waits for Niraj or the owner');   // Hold supply v2 (owner 27 Dec): the party is on hold
       }
@@ -384,8 +390,8 @@ function newList(ls) { if (!S.F || !S.F.ls || !ls || ls === S.F.ls || S.lsSaid =
 async function balance() {
   if (asking || !S.sess || !S.F || document.hidden) return; const t = Date.now(); asking = true;
   try {
-    const b = await call('api_fapBalance', S.F.fair.name, Object.assign(status(), { tag: S.bal && S.bal.tag })); if (b && b.same) { S.bal.t = t; S.bal.at = b.at; S.bal.s = b.s; newList(b.ls); return; } if (!b || !b.left) return;
-    S.bal = { t: t, s: b.s, left: b.left, pty: b.pty, ex: b.ex, at: b.at, tag: b.tag, ls: b.ls }; newList(b.ls); S.recent = S.recent.filter(x => x.t > t - 60000); DB.put('kv', 'bal', S.bal).catch(() => {});
+    const b = await call('api_fapBalance', S.F.fair.name, Object.assign(status(), { tag: S.bal && S.bal.tag })); if (b && b.same) { S.bal.t = t; S.bal.at = b.at; S.bal.s = b.s; newList(b.ls); chIn(); return; } if (!b || !b.left) return;
+    S.bal = { t: t, s: b.s, left: b.left, pty: b.pty, ex: b.ex, at: b.at, tag: b.tag, ls: b.ls, ch: b.ch || {} }; newList(b.ls); chIn(); S.recent = S.recent.filter(x => x.t > t - 60000); DB.put('kv', 'bal', S.bal).catch(() => {});
     if (S.view === 'order') { design(); totals(); } else if (S.view === 'home') home(); else if (S.view === 'low') lowDraw();
   } catch (e) { /* the last copy stays in use */ } finally { asking = false; }
 }

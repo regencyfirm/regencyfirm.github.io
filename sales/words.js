@@ -49,6 +49,7 @@ function wWire(root, redo) {   // redo = draw the screen again (from its English
 }
 document.getElementById('css').insertAdjacentHTML('beforebegin', '<style>.wbr{margin:0 0 14px}.wbr .sgb{min-height:44px;font-size:15px}textarea.in{font-family:inherit}' +
   'html:lang(te) body,html:lang(hi) body{line-height:1.45}html:lang(te) :is(h1,h2,h3,.top .t b,.cgt,.sgq),html:lang(hi) :is(h1,h2,h3,.top .t b,.cgt,.sgq){font-family:Newsreader,"Noto Sans Telugu","Noto Sans Devanagari","Nirmala UI",sans-serif;line-height:1.4;letter-spacing:0}' +   // room for the signs above and below the letters
+  'html:lang(te) .top .t b,html:lang(hi) .top .t b{padding-top:5px;margin-top:-5px}' +
   'html:lang(te) :is(.sgb,.ab,.vpn,.row .m b,.cfv,.nav button),html:lang(hi) :is(.sgb,.ab,.vpn,.row .m b,.cfv,.nav button){line-height:1.4}html:lang(te) :is(.btn,.acts .btn,.big2 .btn),html:lang(hi) :is(.btn,.acts .btn,.big2 .btn){line-height:1.3;overflow-wrap:anywhere}</style>');
 
 wAdd(`
@@ -289,6 +290,16 @@ Write a note or add a photo. | నోట్ రాయండి లేదా ఫ�
 Payment | పేమెంట్ | पेमेंट
 A note, or a promise when you give a date. Goes to the same follow-up list as Payments. | నోట్ రాయండి; తేదీ ఇస్తే అది మాట అవుతుంది. | नोट लिखें; तारीख देंगे तो वादा माना जाएगा।
 What the party said | పార్టీ ఏమన్నారు | पार्टी ने क्या कहा
+Note a promise | మాట రాయండి | वादा लिखें
+Promise · {x1} | మాట · {x1} | वादा · {x1}
+The day and the amount the shop promised. Alisha sees it at once. | షాపు ఇస్తామన్న రోజు, మొత్తం. Alisha కి వెంటనే కనిపిస్తుంది. | दुकान ने जो दिन और रकम बताई। Alisha को तुरंत दिखता है।
+For which bills? None ticked = the whole account. | ఏ బిల్లులకు? ఏదీ నొక్కకపోతే మొత్తం ఖాతా. | किन बिलों के लिए? कोई न चुनें = पूरा खाता।
+Note (optional) | నోట్ (కావాలంటే) | नोट (चाहें तो)
+Already promised: {n1} on {d1} | ముందే మాట ఇచ్చారు: {d1}కి {n1} | पहले से वादा: {d1} को {n1}
+noted by you | మీరు రాశారు | आपने लिखा
+noted by {x1}. A new one counts instead. | {x1} రాశారు. కొత్తది రాస్తే అదే లెక్క. | {x1} ने लिखा। नया लिखें तो वही गिना जाएगा।
+Give the promised date. | ఇస్తామన్న తేదీ ఇవ్వండి. | वादे की तारीख दें।
+Give the amount promised. | ఇస్తామన్న మొత్తం ఇవ్వండి. | वादे की रकम दें।
 Promised date | ఇస్తామన్న తేదీ | वादे की तारीख
 Amount ₹ | మొత్తం ₹ | रकम ₹
 Write the note, or give a promised date. | నోట్ రాయండి లేదా తేదీ ఇవ్వండి. | नोट लिखें या तारीख दें।
@@ -767,5 +778,54 @@ Open requirements | కావాల్సినవి | बाकी ज़र�
 By store | స్టోర్ వారీగా | स्टोर के हिसाब से
 no stock count yet | ఇంకా స్టాక్ లెక్క లేదు | अभी स्टॉक गिनती नहीं
 None open. | ఏమీ లేవు. | कोई बाकी नहीं।
+
+Leave | సెలవు | छुट्टी
+My report | నా రిపోర్ట్ | मेरी रिपोर्ट
+last week and this year | గత వారం, ఈ సంవత్సరం | पिछला हफ़्ता और यह साल
+Ask for leave | సెలవు అడగండి | छुट्टी माँगें
+First day | మొదటి రోజు | पहला दिन
+Last day | చివరి రోజు | आखिरी दिन
+Half day only | సగం రోజు మాత్రమే | सिर्फ़ आधा दिन
+Kind of leave | సెలవు రకం | छुट्टी किस तरह की
+Casual | సాధారణ | सामान्य
+Sick | అనారోగ్యం | बीमारी
+Reason, in a few words | కారణం, కొన్ని మాటల్లో | वजह, कुछ शब्दों में
+Take back | వెనక్కి తీసుకోండి | वापस लें
+Take it back? | వెనక్కి తీసుకోవాలా? | वापस लें?
+This leave has not gone to the office yet. | ఈ సెలవు ఇంకా ఆఫీసుకు వెళ్ళలేదు. | यह छुट्टी अभी ऑफिस नहीं पहुँची।
+Your request for leave is withdrawn. | మీ సెలవు అభ్యర్థన రద్దవుతుంది. | आपकी छुट्टी की अर्ज़ी वापस हो जाएगी।
+Taking it back needs the internet. | వెనక్కి తీసుకోవడానికి ఇంటర్నెట్ కావాలి. | वापस लेने के लिए इंटरनेट चाहिए।
+Taken back ✓ | వెనక్కి తీసుకున్నారు ✓ | वापस ले ली ✓
+You have not asked for leave in the last 60 days. | గత 60 రోజుల్లో మీరు సెలవు అడగలేదు. | पिछले 60 दिन में आपने छुट्टी नहीं माँगी।
+You are on leave today | ఈరోజు మీరు సెలవులో ఉన్నారు | आज आप छुट्टी पर हैं
+No visits for you. Back on {x1}. | మీకు విజిట్లు లేవు. తిరిగి {x1}న. | आज कोई विज़िट नहीं। वापसी {x1} को।
+Pick the dates. | తేదీలు ఎంచుకోండి. | तारीखें चुनें।
+The last day is before the first day. | చివరి రోజు మొదటి రోజు కంటే ముందు ఉంది. | आखिरी दिन पहले दिन से पहले है।
+Leave can be asked up to 7 days back only. | 7 రోజుల వెనక్కి వరకే సెలవు అడగవచ్చు. | छुट्टी सिर्फ़ 7 दिन पीछे तक की माँग सकते हैं।
+That day is a Sunday. | ఆ రోజు ఆదివారం. | वह दिन रविवार है।
+You already asked for leave on some of these days. | వీటిలో కొన్ని రోజులకు మీరు ఇప్పటికే సెలవు అడిగారు. | इनमें से कुछ दिनों की छुट्टी आप पहले ही माँग चुके हैं।
+Sent for approval | ఆమోదం కోసం పంపాము | मंज़ूरी के लिए भेजा
+Goes for approval when the signal is back | సిగ్నల్ వచ్చాక ఆమోదానికి వెళ్తుంది | सिग्नल आने पर मंज़ूरी के लिए जाएगा
+Leave sent for approval ✓ | సెలవు ఆమోదం కోసం వెళ్ళింది ✓ | छुट्टी मंज़ूरी के लिए गई ✓
+Working out your report… | మీ రిపోర్ట్ తయారవుతోంది… | आपकी रिपोर्ट बन रही है…
+Your report comes the first time the phone is online. | ఫోన్ ఆన్‌లైన్‌కి వచ్చినప్పుడు మీ రిపోర్ట్ వస్తుంది. | फोन पहली बार ऑनलाइन होने पर रिपोर्ट आएगी।
+No signal: this is the last report on the phone. | సిగ్నల్ లేదు: ఇది ఫోన్‌లో ఉన్న చివరి రిపోర్ట్. | सिग्नल नहीं: यह फोन की पिछली रिपोर्ट है।
+Nothing in your report yet. | మీ రిపోర్ట్‌లో ఇంకా ఏమీ లేదు. | आपकी रिपोर्ट में अभी कुछ नहीं।
+Week to {d1} | {d1} వరకు వారం | {d1} तक का हफ़्ता
+from Pratham bills | Pratham బిల్లుల నుండి | Pratham के बिलों से
+From Pratham bills | Pratham బిల్లుల నుండి | Pratham के बिलों से
+This week | ఈ వారం | इस हफ़्ते
+This month | ఈ నెల | इस महीने
+This year | ఈ సంవత్సరం | इस साल
+{n1}% of {n2} | {n2}లో {n1}% | {n2} का {n1}%
+last year {n1} | గత సంవత్సరం {n1} | पिछले साल {n1}
+Parties on a discount slab | డిస్కౌంట్ స్లాబ్‌లో ఉన్న పార్టీలు | छूट स्लैब वाली पार्टियाँ
+My biggest parties | నా పెద్ద పార్టీలు | मेरी बड़ी पार्टियाँ
+this week {n1} pcs | ఈ వారం {n1} పీసులు | इस हफ़्ते {n1} पीस
+year {n1} pcs | సంవత్సరం {n1} పీసులు | साल में {n1} पीस
+Promised earlier, no receipt in Pratham yet | ముందే మాట ఇచ్చారు, Prathamలో రసీదు ఇంకా లేదు | पहले वादा किया, Pratham में रसीद अभी नहीं
+{n1} open | {n1} బాకీ | {n1} बाकी
+for {d1} | {d1}కి | {d1} के लिए
+{n1} was for {d1} | {n1}, {d1}కి మాట | {n1}, {d1} का वादा
 `);
 wOn();   // the page is there already (this file is read after it)

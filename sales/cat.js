@@ -93,7 +93,7 @@ async function catBig(ids, tick) {
 }
 let catObs, catT; const catWait = new Set();
 function catPhotos(root) {   // a photo is fetched when its card comes near the screen
-  const load = async () => { const ids = [...catWait]; catWait.clear(); await catBig(ids, (n, id, src) => document.querySelectorAll('img[data-big="' + id + '"]').forEach(im => catShow(im, src))); };
+  const load = async () => { const ids = [...new Set([...catWait].map(i => i.replace(/^f:/, '')))]; catWait.clear(); await catBig(ids, (n, id, src) => { document.querySelectorAll('img[data-big="' + id + '"]').forEach(im => catShow(im, src)); document.querySelectorAll('img[data-big="f:' + id + '"]').forEach(im => ftMark(src).then(s => catShow(im, s))); }); };
   if (catObs) catObs.disconnect();
   catObs = new IntersectionObserver(E => { E.forEach(e => { if (e.isIntersecting) { catObs.unobserve(e.target); catWait.add(e.target.dataset.big); } }); if (catWait.size) { clearTimeout(catT); catT = setTimeout(load, 60); } }, { rootMargin: '500px' });
   root.querySelectorAll('img[data-big]').forEach(im => { if (!im.classList.contains('cok')) catObs.observe(im); });
@@ -114,7 +114,7 @@ function catGroupsNew(L) {   // fashion, newest first: a family by its newest co
 }
 const catMy = s => { const m = /^(\d{4})-(\d\d)/.exec(s || ''); return m ? MON[m[2] - 1] + ' ' + m[1] : ''; };
 const catSizes = r => '<span class="czs">' + r[8].map((v, i) => v > 0 ? '<span>' + catHead(i, r[10]) + '<span class="czq">' + v + '</span></span>' : '').join('') + '</span>';   // the sizes left, with pieces
-const catPic = r => r[6] ? '<span class="cci">' + cic(r[10] ? 'pant' : 'shirt') + '<img class="cim" data-big="' + esc(r[6]) + '" alt="' + esc(r[0]) + '"></span>' : '<span class="cci no">' + cic(r[10] ? 'pant' : 'shirt') + 'Photo to come</span>';
+const catPic = r => phId(r) ? '<span class="cci">' + cic(r[10] ? 'pant' : 'shirt') + '<img class="cim" data-big="' + esc(phId(r)) + '" alt="' + esc(r[0]) + '"></span>' : '<span class="cci no">' + cic(r[10] ? 'pant' : 'shirt') + 'Photo to come</span>';
 function catCard(r) {
   const on = catPick().includes(r[0]);
   return '<div class="ccd' + (on ? ' on' : '') + '" data-cd="' + esc(r[0]) + '"><button type="button" class="ccp" data-look="' + esc(r[0]) + '">' +
@@ -203,13 +203,13 @@ function catPickBox(k) {
 /* one design, big: the salesman's own look (pieces and assorted) */
 function catLook(d) {
   const r = catBy(d); if (!r) return; const Fm = r[7] ? (catCore(d) ? S.C : S.F).rows.filter(x => x[7] === r[7] && catFresh(x)) : [r], on = () => catPick().includes(d);
-  catModal(catTop(esc(d)) + '<div class="cbig">' + cic(r[10] ? 'pant' : 'shirt') + (r[6] ? '<img class="cim" data-big="' + esc(r[6]) + '" alt="' + esc(d) + '">' : '') + '</div>' +
-    (Fm.length > 1 ? '<div class="fam">' + Fm.map(x => '<button type="button" data-fd="' + esc(x[0]) + '" aria-current="' + (x[0] === d) + '">' + (x[6] ? '<img data-ph="' + esc(x[6]) + '" alt="">' : '<img alt="" src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==">') + esc(x[0]) + '</button>').join('') + '</div>' : '') +
+  catModal(catTop(esc(d)) + '<div class="cbig">' + cic(r[10] ? 'pant' : 'shirt') + (phId(r) ? '<img class="cim" data-big="' + esc(phId(r)) + '" alt="' + esc(d) + '">' : '') + '</div>' +
+    (Fm.length > 1 ? '<div class="fam">' + Fm.map(x => '<button type="button" data-fd="' + esc(x[0]) + '" aria-current="' + (x[0] === d) + '">' + (phId(x) ? '<img data-ph="' + esc(phId(x)) + '" alt="">' : '<img alt="" src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==">') + esc(x[0]) + '</button>').join('') + '</div>' : '') +
     '<div class="due" style="padding:4px 0"><b>' + (r[5] ? rs(r[5]) : '–') + '</b><span>MRP · ' + esc(catTc(r[2]) + ' ' + r[4]) + (r[3] ? ' · ' + esc(catTc(r[3])) : '') + '</span></div>' + (catCore(d) ? '<span class="tag core">Core</span>' : r[11] ? '<p class="sm mut" style="margin:0">First came in ' + dm(r[11]) + ' ' + r[11].slice(0, 4) + '</p>' : '') +
     '<p class="xs mut" style="margin:6px 0 4px">' + (catCore(d) ? 'Only on your screen, never shared' : 'Pieces left. The picture you share shows only the design no.') + '</p><table class="t"><tbody><tr><td>Fresh</td><td>' + esc(catPcs(r, 8) || 'none') + '</td><td class="n"><b>' + fmt(sum(r[8])) + ' pcs</b></td></tr>' + (r[9] ? '<tr><td>Assorted</td><td>' + esc(catPcs(r, 9)) + '</td><td class="n">' + fmt(sum(r[9])) + ' pcs</td></tr>' : '') + '</tbody></table>' +
     '<div class="cfoot"><button type="button" class="cbb gh" data-one>' + (on() ? 'Take off' : 'Pick this one') + '</button>' + (Fm.length > 1 ? '<button type="button" class="cbb" data-fam>Pick all ' + Fm.length + ' colours</button>' : '') + '</div>',
   (m, close) => {
-    m.querySelector('[data-x]').onclick = close; photos(m); const im = m.querySelector('.cbig img'); if (im) catBig([r[6]], (n, i, s) => catShow(im, s));
+    m.querySelector('[data-x]').onclick = close; photos(m); const im = m.querySelector('.cbig img'); if (im) catBig([phId(r).replace(/^f:/, '')], (n, i, s) => r[6] ? catShow(im, s) : ftMark(s).then(z => catShow(im, z)));
     m.querySelectorAll('[data-fd]').forEach(b => b.onclick = () => { close(); catLook(b.dataset.fd); });
     m.querySelector('[data-one]').onclick = () => { catTick([d], !on()); close(); };
     const f = m.querySelector('[data-fam]'); if (f) f.onclick = () => { catTick(Fm.map(x => x[0]), true); close(); };
