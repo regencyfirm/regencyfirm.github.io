@@ -5,7 +5,7 @@
    account, so a lost phone carries no IDs. The phone's copy is wiped on sign-out and after 5 days without use.
    Server: Fmp.js in the Regency app (api_fmp* through the main app's doPost, plain-text POSTs). */
 'use strict';
-const VER = '2026-12-30c';
+const VER = '2026-12-31a';
 const Q = new URLSearchParams(location.search);
 const API = Q.get('api') || 'https://script.google.com/macros/s/AKfycbwoCvLVjMpwo2BGd6uI_JyBPwTSpCSXsK3ePJZ4EWqN51uE-QhdabSFTRNRWLPjGd0Jbw/exec';
 const IDLE = 5 * 864e5;                  // 5 days without use = the phone forgets everything
@@ -31,7 +31,7 @@ const DB = (() => {
     putPic: (out, id, buf) => tx('readwrite', o => { o.put(buf, 'pic:' + id); return o.put(out, 'out'); }), dropPic: (out, id) => tx('readwrite', o => { o.delete('pic:' + id); return o.put(out, 'out'); }),   // the list and the picture change together
     clear: () => tx('readwrite', o => o.clear()) };
 })();
-const S = { sess: null, D: null, tab: 'home', shelf: null, q: '', rec: [], net: true, busy: false, X: null, out: [], mem: {}, now: '', sub: null, subs: [], ep: 0 };   // X = the second call (pick lists, 'If something happens', asks); out = waiting to go; ep = goes up at every wipe
+const S = { sess: null, D: null, tab: 'home', shelf: null, q: '', rec: [], net: true, busy: false, X: null, out: [], mem: {}, now: '', sub: null, subs: [], ep: 0, fs: '' };   // fs = how far the first steps are (first.js); X = the second call (pick lists, 'If something happens', asks); out = waiting to go; ep = goes up at every wipe
 const keep = (k, v) => DB.put(k, v).catch(() => {});
 
 /* ---------------------------------------------------------------- server calls (plain text POST: no preflight) */
@@ -116,7 +116,8 @@ const shelfIcon = n => /vehicle|car\b|bike/i.test(n) ? 'car' : /insur|polic|medi
 const NAMES = { home: 'Home', papers: 'Papers', dates: 'Renewals' };
 const app = () => $('app');
 function topBar(title, sub, left) {
-  return '<div class="top">' + (left || '<img class="logo" src="icons/icon-192.png" alt="">') + '<div class="t"><b' + (String(title).length > 13 ? ' class="lg"' : '') + '>' + esc(title) + '</b>' + (sub ? '<small>' + esc(sub) + '</small>' : '') + '</div>' +
+  const own = S.tab === 'papers' && S.shelf != null;   // a shelf's name stays as Avinash wrote it
+  return '<div class="top">' + (left || '<img class="logo" src="icons/icon-192.png" alt="">') + '<div class="t"><b class="' + (String(title).length > 13 ? 'lg' : '') + (own ? ' ndt' : '') + '">' + esc(title) + '</b>' + (sub ? '<small>' + esc(sub) + '</small>' : '') + '</div>' +
     (S.net || S.tab !== 'add' ? '' : '<span class="off">Offline</span>') + '<button type="button" class="lnk gdb" id="tgd">Guide</button><button type="button" class="lnk" id="tmore" aria-label="More">' + ico('dots') + '</button></div>';
 }
 function nav() {
@@ -131,7 +132,7 @@ document.addEventListener('click', e => {
 });
 let toastT;
 function toast(msg) { const old = document.querySelector('.toast'); if (old) old.remove(); clearTimeout(toastT);
-  const d = document.createElement('div'); d.className = 'toast'; d.setAttribute('role', 'status'); d.textContent = msg; document.body.appendChild(d); toastT = setTimeout(() => d.remove(), 2800); }
+  const d = document.createElement('div'); d.className = 'toast'; d.setAttribute('role', 'status'); d.textContent = msg; document.body.appendChild(d); toastT = setTimeout(() => d.remove(), 2800); return d; }
 function modal(html, wire) {
   const m = document.createElement('div'); m.className = 'modal'; m.innerHTML = '<div class="box" role="dialog" aria-modal="true">' + html + '</div>';
   const close = () => m.remove(); m.addEventListener('click', e => { if (e.target === m) close(); });
@@ -167,11 +168,12 @@ const isIdDoc = d => ID_RX.test(d[1] + ' ' + d[4] + ' ' + ((shelfOf(d[3]) || [])
 const link = d => d[2] === 'Scan' ? 'https://drive.google.com/drive/folders/' + encodeURIComponent(d[0]) : 'https://drive.google.com/file/d/' + encodeURIComponent(d[0]) + '/view';
 const kindCls = k => /^PDF$/.test(k) ? 'pdf' : /^Photo$/.test(k) ? 'photo' : /^Scan$/.test(k) ? 'scan' : '';
 const remName = (d, e) => { const t = (e && e.item) || base(d[1]), p = (D().P || [])[d[7]]; return t + (p && p !== 'Family' && t.indexOf(p) < 0 ? ' · ' + p : ''); };
-function docRow(d, opt) {
+const rep = r => r && r.rep && r.rep !== 'Once' ? w('repeats ' + r.rep.toLowerCase()) : '';
+function docRow(d, opt) {   // names, folders and shelves stay as they were typed (ndt), the app's own words follow the language
   opt = opt || {}; const e = (D().exp || {})[d[0]], sh = shelfOf(d[3]), pinned = D().pins.indexOf(d[0]) >= 0;
-  const rep = r => r && r.rep && r.rep !== 'Once' ? 'repeats ' + r.rep.toLowerCase() : '', sub = opt.item ? [base(d[1]), rep(opt.ren)].filter(Boolean).join(' · ') : [opt.noShelf ? '' : shelfName(sh && sh[1]), opt.noPath ? '' : d[4], d[2] === 'Scan' ? 'scan' : '', d[5] ? dmy(d[5]) : ''].filter(Boolean).join(' · ');
+  const sub = opt.item ? [base(d[1]), rep(opt.ren)].filter(Boolean).join(' · ') : [opt.noShelf ? '' : shelfName(sh && sh[1]), opt.noPath ? '' : d[4], d[2] === 'Scan' ? w('scan') : '', d[5] ? dmy(d[5]) : ''].filter(Boolean).join(' · ');
   return '<div class="dr"><a href="' + link(d) + '" target="_blank" rel="noopener noreferrer" data-open="' + esc(d[0]) + '">' +
-    (opt.date ? dateBox(opt.date) : '<span class="k ' + kindCls(d[2]) + '">' + esc(String(d[2] || 'FILE').slice(0, 5)) + '</span>') + '<span class="m"><b>' + esc(opt.item || base(d[1])) + '</b><span class="xs mut">' + (e && e.d ? dueTag(e.d) : '') + esc(sub) + '</span></span></a>' +
+    (opt.date ? dateBox(opt.date) : '<span class="k ' + kindCls(d[2]) + '">' + esc(String(d[2] || 'FILE').slice(0, 5)) + '</span>') + '<span class="m"><b class="ndt">' + esc(opt.item || base(d[1])) + '</b><span class="xs mut">' + (e && e.d ? dueTag(e.d) : '') + '<span class="ndt">' + esc(sub) + '</span></span></span></a>' +
     (opt.bell ? bell(remName(d, e), e && e.d) : S.sess.user.mgr || opt.plain ? '' : '<button type="button" class="star" data-pin="' + esc(d[0]) + '" aria-pressed="' + pinned + '" aria-label="' + (pinned ? 'Unpin' : 'Pin to Home') + '">' + ico('star') + '</button>') + '</div>';
 }
 
@@ -182,7 +184,7 @@ function docRow(d, opt) {
   try {
     const [sess, last] = await Promise.all([DB.get('sess'), DB.get('last')]);
     if (sess && last && Date.now() - last > IDLE) { await wipe('Not used for 5 days: this phone forgot the list. Please sign in again.'); return boot(); }
-    if (sess) { const [d, rec, x, out] = await Promise.all(['D', 'rec', 'X', 'out'].map(DB.get)); S.sess = sess; S.D = d || null; S.rec = rec || []; S.X = x || null; S.out = out || []; }
+    if (sess) { const [d, rec, x, out, fs] = await Promise.all(['D', 'rec', 'X', 'out', 'fs'].map(DB.get)); S.sess = sess; S.fs = fs || ''; fsLs('rg_fm_in', '1'); S.D = d || null; S.rec = rec || []; S.X = x || null; S.out = out || []; }
   } catch (e) { /* private mode: works for this visit only */ }
   if (!S.sess) { if (!first) signIn(); } else { touch(); draw(); refresh(); }
   boot();
@@ -201,7 +203,7 @@ function boot() {
 function touch() { keep('last', Date.now()); }
 async function wipe(msg) {   // sign-out, a refused key or 5 idle days: nothing of the family's stays on this phone, papers still waiting to go too
   const lost = S.out.length || ((await DB.get('out').catch(() => 0)) || []).length; if (msg && lost && !/^Signed out/.test(msg)) msg += ' What was still waiting to be sent is deleted: add it again.';
-  S.ep++; dropDraft(); S.X = null; S.out = []; S.mem = {}; S.now = ''; S.sub = null; S.subs = []; document.querySelectorAll('.modal').forEach(m => m.remove());
+  S.ep++; dropDraft(); S.X = null; S.out = []; S.mem = {}; S.now = ''; S.sub = null; S.subs = []; S.fs = ''; fsLs('rg_fm_u', null); document.querySelectorAll('.modal').forEach(m => m.remove());
   S.sess = null; S.D = null; S.rec = []; S.q = ''; S.shelf = null;
   try { await DB.clear(); } catch (e) { /* nothing kept */ }
   try { sessionStorage.removeItem('rg_b5ok'); } catch (e) { /* none */ }
@@ -213,9 +215,9 @@ async function refresh(force) {
     const d = await call('api_fmpLoad', !!force); if (S.ep !== ep) return; d.got = Date.now(); S.D = d; S.sess.user = d.user; keep('sess', S.sess); keep('D', d);
     calmDraw(); sendOut();
     if (!S.X || force || Date.now() - (S.X.got || 0) > 18e5) { const x = await call('api_fmpMore'); if (S.ep !== ep) return; x.got = Date.now(); S.X = x; keep('X', x); calmDraw(); }
-  } catch (e) { if (S.ep !== ep) return; if (e.srv) toast(e.message); else if (force) toast('No internet: showing the list kept on this phone'); } finally { S.busy = false; asOf(); }
+  } catch (e) { if (S.ep !== ep) return; if (e.srv) toast(e.message); else if (force) toast(S.D ? 'No internet: showing the list kept on this phone' : 'No internet just now.'); if (fsOn() && !S.D && !document.querySelector('.modal')) { S.busy = false; draw(); } } finally { S.busy = false; asOf(); }
 }
-const calmDraw = () => { if (S.tab !== 'add' && !document.querySelector('.modal') && !(document.activeElement && document.activeElement.id === 'fq')) draw(); };   // never under somebody's fingers
+const calmDraw = () => { if (S.tab !== 'add' && !(fsOn() && $('fsgo')) && !document.querySelector('.modal') && !(document.activeElement && document.activeElement.id === 'fq')) draw(); };   // never under somebody's fingers
 const when = t => { const m = /^(\d{4}-\d\d-\d\d)\D+(\d\d):(\d\d)/.exec(String(t || '')); return m ? (m[1] === today() ? 'today' : dmy(m[1])) + ', ' + ((+m[2] % 12) || 12) + ':' + m[3] + (+m[2] < 12 ? ' am' : ' pm') : String(t || ''); };
 function asOf() {
   const el = $('asof'); if (!el) return; const d = S.D;
@@ -246,21 +248,22 @@ window.addEventListener('popstate', () => {
 new MutationObserver(backSync).observe(document.body, { childList: true });   // windows are put straight on the page
 
 /* ---------------------------------------------------------------- screens */
-function go(tab) { S.tab = tab; S.shelf = null; S.sub = null; S.subs = []; window.scrollTo(0, 0); draw(); }
+function go(tab) { S.tab = tab; S.shelf = null; S.sub = null; S.subs = []; window.scrollTo(0, 0); draw(); if (tab === 'sos' ? S.X && S.X.sos : tab === 'dates' && S.D) fsDone(tab); }
 function draw() {
   if (!S.sess) return;
   if (S.tab === 'papers' && S.shelf != null) { shelf(S.shelf); return backSync(); }
   ({ home: home, papers: papers, dates: dates, add: addScreen, sos: sosScreen })[S.tab](); backSync();
 }
 function page(title, sub, body, left, bare) {   // bare = without the 'List as of' line
-  app().innerHTML = topBar(title, sub, left) + '<div class="wrap">' + (bare ? '' : '<div class="asof" id="asof"></div>') + body + '</div>' + nav();
+  app().innerHTML = topBar(title, sub, left) + '<div class="wrap">' + (bare ? '' : '<div class="asof" id="asof"></div>') + fsRow() + body + '</div>' + nav();
   document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => go(b.dataset.tab));
-  $('tmore').onclick = moreMenu; asOf(); wire();
+  $('tmore').onclick = moreMenu; if ($('fsrow')) $('fsrow').onclick = () => go('home'); asOf(); wire();
 }
 function loading() { return S.D ? '' : '<div class="skel b"></div><div class="skel" style="width:70%"></div><div class="skel b"></div><p class="mut sm">' + (S.net ? 'Bringing the list onto this phone…' : 'No internet. The list comes the first time the phone is online.') + '</p>'; }
 function noOpenNote() { return D().noOpen ? '<p class="sm mut" style="margin:0 0 10px">You keep the dates here; opening papers is for the family only.</p>' : ''; }
 
 function home() {
+  if (fsOn()) return fsPage();
   const u = S.sess.user, N = attention(), A = N.slice(0, 3), P = D().pins.map(docById).filter(Boolean), R = S.rec.map(docById).filter(Boolean).filter(d => D().pins.indexOf(d[0]) < 0).slice(0, 3);
   let b = loading() + noOpenNote();
   if (S.D) {
@@ -274,11 +277,11 @@ function home() {
 }
 function dateRow(x, tap) {   // one renewal or one paper with an expiry date: the date first, then what it is
   if (x.doc) return docRow(x.doc, { date: x.d, item: x.e.item, ren: x.ren, bell: !tap });
-  const r = x.ren, el = tap ? 'button' : 'div'; return '<' + el + (tap ? ' type="button" data-tab2="dates"' : '') + ' class="row">' + dateBox(r.d) + '<div class="m"><b>' + esc(r.item) + '</b><span class="xs mut">' + dueTag(r.d) + esc([r.type, r.who, r.rep && r.rep !== 'Once' ? 'repeats ' + r.rep.toLowerCase() : ''].filter(Boolean).join(' · ')) + '</span></div>' + (tap ? '' : bell(r.item + (r.who && r.item.indexOf(r.who.split(/\s+/)[0]) < 0 ? ' · ' + r.who.split(/\s+/)[0] : ''), r.d)) + '</' + el + '>';
+  const r = x.ren, el = tap ? 'button' : 'div'; return '<' + el + (tap ? ' type="button" data-tab2="dates"' : '') + ' class="row">' + dateBox(r.d) + '<div class="m"><b class="ndt">' + esc(r.item) + '</b><span class="xs mut">' + dueTag(r.d) + '<span class="ndt">' + esc([r.type, r.who, rep(r)].filter(Boolean).join(' · ')) + '</span></span></div>' + (tap ? '' : bell(r.item + (r.who && r.item.indexOf(r.who.split(/\s+/)[0]) < 0 ? ' · ' + r.who.split(/\s+/)[0] : ''), r.d)) + '</' + el + '>';
 }
 function shelfTiles() {
   const L = D().shelves.filter(s => s[2] > 0);
-  return L.length ? '<div class="g2">' + L.map(s => '<button type="button" class="shf" data-shelf="' + s[0] + '" aria-label="' + esc(shelfName(s[1])) + ', ' + s[2] + ' paper' + (s[2] === 1 ? '' : 's') + '"><span class="tp">' + ico(shelfIcon(shelfName(s[1]))) + '<span class="n">' + s[2] + '</span></span><span class="nm">' + esc(shelfName(s[1])) + '</span></button>').join('') + '</div>' : '<p class="empty">No papers yet.</p>';
+  return L.length ? '<div class="g2">' + L.map(s => '<button type="button" class="shf" data-shelf="' + s[0] + '" aria-label="' + esc(shelfName(s[1])) + ', ' + s[2] + ' paper' + (s[2] === 1 ? '' : 's') + '"><span class="tp">' + ico(shelfIcon(shelfName(s[1]))) + '<span class="n">' + s[2] + '</span></span><span class="nm ndt">' + esc(shelfName(s[1])) + '</span></button>').join('') + '</div>' : '<p class="empty">No papers yet.</p>';
 }
 function papers() {
   const q = S.q.trim().toLowerCase();
@@ -295,8 +298,8 @@ function shelf(i) {
   const s = shelfOf(i); if (!s) { S.shelf = null; return papers(); }
   const docs = D().docs.filter(d => d[3] === i).sort((a, b) => a[4].localeCompare(b[4]) || base(a[1]).localeCompare(base(b[1])));
   let b = noOpenNote(), path = null;
-  docs.forEach(d => { if (d[4] !== path) { if (path !== null) b += '</div>'; path = d[4]; b += (path ? '<div class="path">' + esc(path) + '</div>' : '') + '<div class="sh">'; } b += docRow(d, { noShelf: true, noPath: true }); }); if (path !== null) b += '</div>';
-  page(shelfName(s[1]), docs.length + ' papers', b || '<p class="empty">This shelf is empty.</p>', '<button type="button" class="lnk" id="tback" aria-label="Back">' + ico('back') + '</button>');
+  docs.forEach(d => { if (d[4] !== path) { if (path !== null) b += '</div>'; path = d[4]; b += (path ? '<div class="path ndt">' + esc(path) + '</div>' : '') + '<div class="sh">'; } b += docRow(d, { noShelf: true, noPath: true }); }); if (path !== null) b += '</div>';
+  page(shelfName(s[1]), docs.length + ' paper' + (docs.length === 1 ? '' : 's'), b || '<p class="empty">This shelf is empty.</p>', '<button type="button" class="lnk" id="tback" aria-label="Back">' + ico('back') + '</button>');
   $('tback').onclick = () => { S.shelf = null; draw(); };
 }
 function dates() {   // every date on one line of time: passed, next 30 days, later
@@ -320,11 +323,11 @@ function openDoc(e, a) {
   touch(); const d = docById(a.dataset.open); if (!d) return;
   if (D().noOpen) { e.preventDefault(); return toast('Opening papers is for the family only'); }
   S.rec = [d[0]].concat(S.rec.filter(x => x !== d[0])).slice(0, 6); keep('rec', S.rec);
-  if (!isIdDoc(d) || lockFresh()) return;   // the link opens Drive at once
+  if (!isIdDoc(d) || lockFresh()) { fsDone('paper'); return; }   // the link opens Drive at once
   e.preventDefault();
   lock().then(ok => { if (!ok) return;
-    modal('<h2>' + esc(base(d[1])) + '</h2><p class="mut sm">Checked. It opens from Drive with your own Google account.</p><div class="acts"><button type="button" class="btn ghost" data-n>Close</button><a class="btn" data-y target="_blank" rel="noopener noreferrer" href="' + link(d) + '">Open from Drive</a></div>',
-      (m, close) => { m.querySelector('[data-n]').onclick = close; m.querySelector('[data-y]').onclick = () => setTimeout(close, 50); }); });
+    modal('<h2 class="ndt">' + esc(base(d[1])) + '</h2><p class="mut sm">Checked. It opens from Drive with your own Google account.</p><div class="acts"><button type="button" class="btn ghost" data-n>Close</button><a class="btn" data-y target="_blank" rel="noopener noreferrer" href="' + link(d) + '">Open from Drive</a></div>',
+      (m, close) => { m.querySelector('[data-n]').onclick = close; m.querySelector('[data-y]').onclick = () => { setTimeout(close, 50); fsDone('paper'); }; }); });
 }
 const lockFresh = () => { try { return +(sessionStorage.getItem('rg_b5ok') || 0) > Date.now(); } catch (e) { return false; } };
 async function lock() {   // ID papers: the phone's own fingerprint / face check first (as on the Family tab); phones without one open as before
@@ -350,22 +353,29 @@ async function pin(b) {
 
 /* ---------------------------------------------------------------- sign in / out */
 function signIn(msg) {
-  S.tab = 'home';
+  S.tab = 'home'; if (!msg && fsNew()) return;   // a new phone: language, then the home screen (first.js)
   app().innerHTML = '<div class="top"><img class="logo" src="icons/icon-192.png" alt=""><div class="t"><b>Regency Family</b><small>The family\'s papers and dates</small></div><button type="button" class="lnk gdb" id="tgd">Guide</button></div>' +
-    '<div class="wrap"><h1 style="margin:12px 0 4px">Sign in</h1><p class="mut sm">Same login ID and PIN as the Regency app. This phone keeps only the list of papers and the dates; the papers open from Drive.</p>' +
-    '<label class="sm mut" for="sid">Login ID</label><input class="in" id="sid" autocomplete="username" autocapitalize="none" style="margin:4px 0 12px">' +
+    '<div class="wrap">' + wBar() + '<h1 style="margin:12px 0 4px">Sign in</h1><p class="mut sm">' + (fsLs('rg_fm_in') ? 'With your login ID and your own PIN.' : 'Your login ID and PIN are in the WhatsApp message from Avinash.') + '</p>' +
+    '<label class="sm mut" for="sid">Login ID</label><input class="in" id="sid" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" value="' + esc(fsLs('rg_fm_u') || '') + '" style="margin:4px 0 12px">' +
     '<label class="sm mut" for="spin">PIN</label><input class="in" id="spin" type="password" inputmode="numeric" autocomplete="current-password" style="margin:4px 0 16px">' +
-    '<p class="' + (/^Signed out/.test(msg || '') ? 'mut' : 'warn') + ' sm" id="serr">' + esc(msg || '') + '</p><button type="button" class="btn" id="sgo">Sign in</button><div style="margin-top:22px">' + sizeSeg() + '</div></div>'; sizeWire(app());
+    '<p class="' + (/^Signed out/.test(msg || '') ? 'mut' : 'warn') + ' sm" id="serr" role="status">' + esc(msg || '') + '</p><button type="button" class="btn" id="sgo">Sign in</button>' + fsHelp() + '<div style="margin-top:22px">' + sizeSeg() + '</div></div>'; sizeWire(app()); fsHelpWire(); wWire(app(), () => signIn(msg));
+  const no = (t, help) => { const b = $('sgo'); $('serr').className = 'warn sm'; $('serr').textContent = t; b.disabled = false; b.textContent = 'Sign in'; if (help) $('fsh').open = true; };
   const run = async () => {
+    const id = $('sid').value.trim().toLowerCase(), pin = $('spin').value.trim(); if (!id) return no('Type your login ID.'); if (!pin) return no('Type your PIN.');
     const b = $('sgo'); b.disabled = true; b.textContent = 'Signing in…'; $('serr').textContent = '';
     try {
-      const r = await post('api_fmpSignIn', [$('sid').value.trim(), $('spin').value.trim()]);
-      if (!r || r.error) throw new Error((r && r.error) || 'Sign-in failed.');
-      S.sess = { token: r.token, dev: r.dev, user: r.user }; await keep('sess', S.sess); touch();
-      go('home'); refresh(true);
-    } catch (e) { $('serr').className = 'warn sm'; $('serr').textContent = e.srv || S.net ? e.message : 'No internet. Signing in needs the internet once.'; b.disabled = false; b.textContent = 'Sign in'; }
+      const r = await post('api_fmpSignIn', [id, pin, 1]); if (!$('sgo')) return;
+      if (r && r.must) return newPin(id, pin, r.token, r.pl);
+      if (!r || r.error) return no((r && r.error) || 'Sign-in failed.', 1);
+      await signedIn(r);
+    } catch (e) { if ($('sgo')) no(e.srv ? e.message : navigator.onLine === false || !S.net ? 'No internet. Signing in needs the internet once.' : 'No answer just now. Tap Sign in again.'); }
   };
   $('sgo').onclick = run; $('spin').onkeydown = e => { if (e.key === 'Enter') run(); };
+}
+async function signedIn(r, own) {   // own = a PIN of their own was chosen a moment ago
+  const fresh = own || (!fsLs('rg_fm_in') && (fsLs('rg_fm_u') || fsApp())); fsLs('rg_fm_in', '1');
+  S.sess = { token: r.token, dev: r.dev, user: r.user }; await keep('sess', S.sess); touch();
+  if (fresh && fsCan()) fsKeep('0:'); go('home'); refresh(true);
 }
 async function signOut(sure) {
   if (S.out.length && !sure) return modal('<h2>Sign out now?</h2><p>' + S.out.length + ' still waiting to be sent. Signing out deletes ' + (S.out.length > 1 ? 'them' : 'it') + ' from this phone.</p><div class="acts"><button type="button" class="btn ghost" data-y>Sign out</button><button type="button" class="btn" data-n>Stay</button></div>', (m, close) => { m.querySelector('[data-n]').onclick = close; m.querySelector('[data-y]').onclick = () => { close(); signOut(true); }; });
@@ -374,13 +384,13 @@ async function signOut(sure) {
 }
 function moreMenu() {
   const u = S.sess.user;
-  modal('<h2>' + esc(u.name) + '</h2><p class="mut sm">' + esc(u.role) + ' · app ' + VER + '</p>' + sizeSeg() +
+  modal('<h2 class="ndt">' + esc(u.name) + '</h2><p class="mut sm">' + esc(u.role) + ' · app ' + VER + '</p>' + wBar() + sizeSeg() + (fsCan() ? '<button type="button" class="row" data-fs><div class="m"><b>First steps</b><span class="xs mut">Find a paper, whom to call, the dates</span></div></button>' : '') +
     '<button type="button" class="row" data-r><div class="m"><b>Refresh the list</b><span class="xs mut">Reads the BOSS Personal folders again</span></div></button>' +
     '<a class="row" href="' + FULL + '" target="_blank" rel="noopener"><div class="m"><b>Open the full family page</b><span class="xs mut">To sort, rename, the PDF</span></div></a>' +
     '<p class="xs mut" style="margin:12px 0 0">This phone keeps only names, dates and whom to call. It forgets everything on Sign out, or after 5 days without use.</p>' +
     '<div class="acts"><button type="button" class="btn ghost" data-o>Sign out</button><button type="button" class="btn" data-c>Close</button></div>',
   (m, close) => {
-    sizeWire(m); m.querySelector('[data-c]').onclick = close; m.querySelector('[data-o]').onclick = () => { close(); signOut(); };
+    sizeWire(m); wWire(m, () => { close(); draw(); moreMenu(); }); if (m.querySelector('[data-fs]')) m.querySelector('[data-fs]').onclick = () => { close(); fsBack(); }; m.querySelector('[data-c]').onclick = close; m.querySelector('[data-o]').onclick = () => { close(); signOut(); };
     m.querySelector('[data-r]').onclick = () => { close(); refresh(true); };
   });
 }

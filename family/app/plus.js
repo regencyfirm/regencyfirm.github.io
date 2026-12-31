@@ -72,8 +72,8 @@ function addScreen() {
   else if (!has) b = '<div class="big1">' + ico('cam') + '<b>Photo of the paper, flat and in good light</b>' + camIn('accept="image/*" capture="environment" data-cam', 'Take a photo', 'btn') + camIn('accept="image/*,application/pdf" multiple data-cam', 'Choose a file', 'btn ghost') + '</div>';
   else b = '<div class="pgs">' + (N.pdf ? '<div class="pg"><span class="pgn" style="border-style:solid">PDF<br>' + mb(N.pdf.size) + '</span><button type="button" class="x" data-rm="0" aria-label="Take the file out"><i>×</i></button></div>' :
       N.pg.map((p, i) => '<div class="pg"><img src="' + p.u + '" alt="Page ' + (i + 1) + '"><button type="button" class="x" data-rm="' + i + '" aria-label="Take page ' + (i + 1) + ' out"><i>×</i></button></div>').join('') + (N.pg.length < NP ? camIn('accept="image/*" capture="environment" data-cam', '+ Next page', 'pgn') : '')) + '</div>' +
-    '<label class="lbl" for="akind" style="margin-top:0">What is it?</label><select class="in" id="akind"><option value="">Pick one</option>' + X.kinds.map(k => '<option' + (k === N.kind ? ' selected' : '') + '>' + esc(k) + '</option>').join('') + '</select>' +
-    '<span class="lbl">Whose is it?</span><div class="pk" role="group" aria-label="Whose is it?">' + X.ppl.map(p => '<button type="button" data-who="' + esc(p) + '" aria-pressed="' + (p === N.who) + '">' + esc(p) + '</button>').join('') + '</div>' +
+    '<label class="lbl" for="akind" style="margin-top:0">What is it?</label><select class="in" id="akind"><option value="">Pick one</option>' + X.kinds.map(k => '<option value="' + esc(k) + '"' + (k === N.kind ? ' selected' : '') + '>' + esc(k) + '</option>').join('') + '</select>' +
+    '<span class="lbl">Whose is it?</span><div class="pk" role="group" aria-label="Whose is it?">' + X.ppl.map(p => '<button type="button" data-who="' + esc(p) + '" aria-pressed="' + (p === N.who) + '"' + (p === 'Family' ? '' : ' class="ndt"') + '>' + esc(p) + '</button>').join('') + '</div>' +
     '<label class="lbl" for="aname">Name <small>if you like</small></label><input class="in" id="aname" maxlength="60" autocomplete="off" placeholder="e.g. Car insurance" value="' + esc(N.name) + '">' +
     '<button type="button" class="btn" id="ago" style="margin-top:18px">Add to the family papers</button><p class="xs mut" style="text-align:center;margin:10px 0 0">The picture leaves this phone once it is filed.</p>';
   page('Add a paper', has && !N.pdf ? N.pg.length + ' page' + (N.pg.length > 1 ? 's' : '') : '', b, backBtn, true); $('tback').onclick = leaveAdd; const ps = document.querySelector('.pgs'); if (ps) ps.scrollLeft = 9999;   // the last page and 'Next page' in view
@@ -88,9 +88,9 @@ function leaveAdd() { const has = ND && (ND.pg.length || ND.pdf), out = () => { 
 async function take(F) {
   const N = ND; if (!F.length || !N) return; const pdf = F.find(f => f.type === 'application/pdf');
   if (pdf) { if (N.pg.length || F.length > 1) return toast('A PDF is added by itself, one at a time'); if (pdf.size > MAX) return toast('That file is too big: 15 MB at most'); N.pdf = pdf; return addScreen(); }
-  toast('Getting the page ready…');
+  const tw = toast('Getting the page ready…');
   for (const f of F) { if (N.pg.length >= NP) { toast(NP + ' pages at most'); break; } try { const p = await pageOf(f); if (ND !== N) return URL.revokeObjectURL(p.u); N.pg.push(p); } catch (e) { toast(e.message); } }
-  addScreen(); const t = document.querySelector('.toast'); if (t && /^Getting/.test(t.textContent)) t.remove();
+  addScreen(); tw.remove();
 }
 async function addGo() {
   const N = ND, say = t => toast(t); if (!N.kind) { say('Pick what it is'); return $('akind').focus(); } if (!N.who) return say('Pick whose it is');
@@ -132,11 +132,11 @@ function outLine() {
 }
 function outDraw() { const el = $('obox'); if (!el) return; el.innerHTML = outLine(); if ($('obx')) $('obx').onclick = outBox; }
 function outBox() {
-  modal('<h2>Waiting on this phone</h2><p class="mut sm">Each goes by itself when the app is open with internet. Then the picture is deleted here.</p>' + S.out.map(x => '<div class="row"><div class="m"><b>' + esc(x.t === 'ask' ? 'Ask: ' + x.name : x.name) + '</b><span class="xs ' + (x.err ? 'warn' : 'mut') + '" style="white-space:normal">' + esc(x.err || (S.now === x.pid ? 'Sending…' : 'Waiting for internet')) + '</span></div>' +
+  modal('<h2>Waiting on this phone</h2><p class="mut sm">Each goes by itself when the app is open with internet. Then the picture is deleted here.</p>' + S.out.map(x => '<div class="row"><div class="m"><b class="ndt">' + esc(x.t === 'ask' ? w('Ask') + ': ' + x.name : x.name) + '</b><span class="xs ' + (x.err ? 'warn' : 'mut') + '" style="white-space:normal">' + esc(x.err || (S.now === x.pid ? 'Sending…' : 'Waiting for internet')) + '</span></div>' +
     (S.now === x.pid ? '' : (x.err ? '<button type="button" class="lnk sm" data-ag="' + x.pid + '">Try again</button>' : '') + '<button type="button" class="lnk sm" data-dl="' + x.pid + '" style="color:var(--deep)">Delete</button>') + '</div>').join('') + '<div class="acts"><button type="button" class="btn" data-c>Close</button></div>', (m, close) => {
     m.querySelector('[data-c]').onclick = close;
     m.querySelectorAll('[data-ag]').forEach(b => b.onclick = () => { const x = S.out.find(y => y.pid === b.dataset.ag); close(); if (x) { x.err = ''; x.n = 0; keep('out', S.out); sendOut(); } });
-    m.querySelectorAll('[data-dl]').forEach(b => b.onclick = async () => { if (b.textContent !== 'Sure?') { b.textContent = 'Sure?'; return; } const id = b.dataset.dl; close(); if (S.now === id) return toast('It is being sent just now'); S.out = S.out.filter(y => y.pid !== id); delete S.mem[id]; await DB.dropPic(S.out, id).catch(() => {}); outDraw(); toast('Deleted from this phone'); });
+    m.querySelectorAll('[data-dl]').forEach(b => b.onclick = async () => { if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Sure?'; return; } const id = b.dataset.dl; close(); if (S.now === id) return toast('It is being sent just now'); S.out = S.out.filter(y => y.pid !== id); delete S.mem[id]; await DB.dropPic(S.out, id).catch(() => {}); outDraw(); toast('Deleted from this phone'); });
   });
 }
 
@@ -145,7 +145,7 @@ const callNo = p => String(p).split(/[,\/]/).map(x => x.trim()).filter(Boolean);
 const goRow = (k, icon, t, sub) => '<button type="button" class="sr" data-sos="' + k + '">' + ico(icon) + '<span class="m">' + esc(t) + (sub ? '<small>' + esc(sub) + '</small>' : '') + '</span><svg class="ic go" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>';
 const wordRx = w => String(w).split(',').map(x => x.trim()).filter(Boolean).map(x => new RegExp('(^|[^a-z0-9])' + x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '([^a-z0-9]|$)', 'i'));
 const stepDocs = w => { const R = wordRx(w); return R.length ? D().docs.filter(d => { const t = d[1] + ' / ' + ((shelfOf(d[3]) || [])[1] || '') + ' / ' + d[4]; return R.some(r => r.test(t)); }) : []; };
-const con1 = (c, first) => '<div class="cl"><b>' + esc(c[0]) + '</b>' + (c[1] ? '<span class="mut">' + esc(c[1]) + '</span>' : '') + callNo(c[2]).map(p => '<a class="btn' + (first ? '' : ' ghost') + '" href="tel:' + esc(p.replace(/[^0-9+]/g, '')) + '">' + ico('call') + 'Call ' + esc(p) + '</a>').join('') + (c[3] ? '<p>' + esc(c[3]) + '</p>' : '') + '</div>';
+const con1 = (c, first) => '<div class="cl"><b class="ndt">' + esc(c[0]) + '</b>' + (c[1] ? '<span class="mut ndt">' + esc(c[1]) + '</span>' : '') + callNo(c[2]).map(p => '<a class="btn' + (first ? '' : ' ghost') + '" href="tel:' + esc(p.replace(/[^0-9+]/g, '')) + '">' + ico('call') + 'Call ' + esc(p) + '</a>').join('') + (c[3] ? '<p class="ndt">' + esc(c[3]) + '</p>' : '') + '</div>';
 function sosScreen() {
   const X = S.X && S.X.sos, v = S.sub; if (v && X) return sosPart(X, v);
   let b = '';
@@ -159,23 +159,23 @@ function sosScreen() {
   }
   sosPage('If something happens', 'Works without internet', b, () => go('home'));
 }
-const steps = L => '<ol class="st">' + L.map((x, i) => { const n = x[1] ? stepDocs(x[1]).length : 0; return '<li>' + esc(x[0]) + (n ? '<br><button type="button" class="lnk" data-w="' + esc(x[1]) + '">' + n + ' paper' + (n > 1 ? 's' : '') + ' for this ›</button>' : '') + '</li>'; }).join('') + '</ol>';
+const steps = L => '<ol class="st">' + L.map((x, i) => { const n = x[1] ? stepDocs(x[1]).length : 0; return '<li><span class="ndt">' + esc(x[0]) + '</span>' + (n ? '<br><button type="button" class="lnk" data-w="' + esc(x[1]) + '">' + n + ' paper' + (n > 1 ? 's' : '') + ' for this ›</button>' : '') + '</li>'; }).join('') + '</ol>';
 function sosPage(t, sub, b, back) { page(t, sub, '<div class="sos">' + b + '</div>', backBtn, true); $('tback').onclick = back;
   document.querySelectorAll('[data-sos]').forEach(x => x.onclick = () => sosGo(x.dataset.sos)); document.querySelectorAll('[data-w]').forEach(x => x.onclick = () => sosGo('w:' + x.dataset.w)); }
 function sosGo(v) { const from = S.sub; S.subs = v ? (S.subs || []).concat([from]) : []; S.sub = v; window.scrollTo(0, 0); draw(); }
 const sosBack = () => { S.sub = (S.subs || []).pop() || null; window.scrollTo(0, 0); draw(); };
 function sosPart(X, v) {
-  const two = (a, L) => '<div class="in2"><b>' + esc(a) + '</b>' + L.filter(Boolean).map(t => '<span>' + esc(t) + '</span>').join('') + '</div>', box = h => '<div class="sh">' + (h || '<p class="empty">Nothing here yet.</p>') + '</div>', K = D().K || [], P = D().P || [];
+  const two = (a, L) => '<div class="in2"><b class="ndt">' + esc(a) + '</b>' + L.filter(Boolean).map(t => '<span>' + esc(t) + '</span>').join('') + '</div>', box = h => '<div class="sh">' + (h || '<p class="empty">Nothing here yet.</p>') + '</div>', K = D().K || [], P = D().P || [];
   const docs = L => box(L.slice(0, 150).map(d => docRow(d, { plain: 1 })).join('')) + (L.length > 150 ? '<p class="empty">The first 150. Find the others in Papers.</p>' : ''), by = L => L.slice().sort((a, b) => a[7] - b[7] || a[1].localeCompare(b[1]));
   if (v === 'con') return sosPage('Call first', X.con.length + ' people, in this order', X.con.map((c, i) => con1(c, !i)).join(''), sosBack);
   if (v === 'todo') return sosPage('What to do', 'Step by step', box(steps(X.plan ? X.plan.list : X.steps.map(t => [t, '']))), sosBack);
   if (v === 'steps') return sosPage('The first week', '', box(steps(X.steps.map(t => [t, '']))), sosBack);
   if (v === 'acc') return sosPage('Banks and policies', 'Numbers are never kept on the phone', box(X.acc.map(a => two(a[1], [[a[0], a[2]].filter(Boolean).join(' · '), a[3] ? 'Nominee: ' + a[3] : '', a[4]]) + (docById(a[5]) ? docRow(docById(a[5]), { plain: 1 }) : '')).join('')), sosBack);
-  if (v === 'will') return sosPage('Will and nominations', '', box(X.will.t ? '<p style="margin:12px 0">' + esc(X.will.t) + '</p>' : '') + (X.will.ids.length ? docs(X.will.ids.map(docById).filter(Boolean)) : ''), sosBack);
+  if (v === 'will') return sosPage('Will and nominations', '', box(X.will.t ? '<p class="ndt" style="margin:12px 0">' + esc(X.will.t) + '</p>' : '') + (X.will.ids.length ? docs(X.will.ids.map(docById).filter(Boolean)) : ''), sosBack);
   if (v === 'dig') return sosPage('Phone, e-mail, accounts', 'No passwords anywhere', box(X.dig.map(a => two(a[0] + (a[1] ? ' · ' + a[1] : ''), [a[2] ? 'Recovery details: ' + a[2] : '', a[3]])).join('')), sosBack);
   if (v === 'mem') return sosPage('The family', '', box(X.mem.map(a => two(a[0], [a[1]])).join('')), sosBack);
   if (v === 'papers') return sosPage('Every paper', 'Tap a kind', box(K.map((k, i) => [k, i, D().docs.filter(d => d[8] === i).length]).filter(x => x[2]).map(x => goRow('k:' + x[1], /^ID/.test(x[0]) ? 'id' : shelfIcon(x[0]), x[0], x[2] + ' paper' + (x[2] > 1 ? 's' : ''))).join('')), sosBack);
-  if (v.slice(0, 2) === 'k:') { const i = +v.slice(2), L = by(D().docs.filter(d => d[8] === i)); let h = ''; P.forEach((p, n) => { const Q = L.filter(d => d[7] === n); if (Q.length) h += '<h3>' + esc(p) + '</h3>' + docs(Q); }); return sosPage(K[i], L.length + ' paper' + (L.length === 1 ? '' : 's') + ', person by person', h, sosBack); }
+  if (v.slice(0, 2) === 'k:') { const i = +v.slice(2), L = by(D().docs.filter(d => d[8] === i)); let h = ''; P.forEach((p, n) => { const Q = L.filter(d => d[7] === n); if (Q.length) h += '<h3' + (p === 'Family' ? '' : ' class="ndt"') + '>' + esc(p) + '</h3>' + docs(Q); }); return sosPage(K[i], L.length + ' paper' + (L.length === 1 ? '' : 's') + ', person by person', h, sosBack); }
   if (v.slice(0, 2) === 'w:') { const L = by(stepDocs(v.slice(2))); return sosPage('Papers for this step', L.length + ' paper' + (L.length === 1 ? '' : 's'), docs(L), sosBack); }
   S.sub = null; sosScreen();
 }
@@ -186,7 +186,7 @@ const askRow = () => { if (!canAsk()) return ''; const n = ((S.X && S.X.asks) ||
 function askBox(q) {
   const A = ((S.X && S.X.asks) || []).slice(0, 6), w = S.out.filter(x => x.t === 'ask');
   modal('<h2>Ask Avinash for a paper</h2><p class="mut sm">He allows it with one tap. It then waits for you under Pinned.</p><input class="in" id="atx" maxlength="120" autocomplete="off" placeholder="e.g. Car insurance" aria-label="Which paper?" value="' + esc(q || '') + '"><div class="acts"><button type="button" class="btn ghost" data-c>Close</button><button type="button" class="btn" data-s>Ask</button></div>' +
-    (A.length || w.length ? '<div class="sec"><h3>Asked before</h3></div>' + w.map(x => '<div class="row"><div class="m"><b>' + esc(x.name) + '</b></div><span class="tag amb">Waiting for internet</span></div>').join('') + A.map(a => { const d = a[3] && docById(a[3]), t = '<div class="m"><b>' + esc(a[1]) + '</b><span class="xs mut">' + esc(dmy(a[0])) + '</span></div>';
+    (A.length || w.length ? '<div class="sec"><h3>Asked before</h3></div>' + w.map(x => '<div class="row"><div class="m"><b class="ndt">' + esc(x.name) + '</b></div><span class="tag amb">Waiting for internet</span></div>').join('') + A.map(a => { const d = a[3] && docById(a[3]), t = '<div class="m"><b class="ndt">' + esc(a[1]) + '</b><span class="xs mut">' + esc(dmy(a[0])) + '</span></div>';
       return d ? '<a class="row" href="' + link(d) + '" target="_blank" rel="noopener noreferrer" data-open="' + esc(d[0]) + '">' + t + '<span class="tag grn">Open it</span></a>' : '<div class="row">' + t + '<span class="tag ' + (a[2] === 'Asked' ? 'nv">Waiting' : a[2] === 'Allowed' ? 'grn">Allowed' : 'amb">' + esc(a[2])) + '</span></div>'; }).join('') : ''), (m, close) => {
     wire(m); m.querySelector('[data-c]').onclick = close; m.querySelector('[data-s]').onclick = () => { const t = $('atx').value.trim(); if (t.length < 3) { toast('Write which paper you need'); return $('atx').focus(); } if (/\d{9,}/.test(t.replace(/[\s-]/g, ''))) return toast('Leave the number out: say what the paper is');
       S.out.push({ pid: uid(), t: 'ask', name: t, at: Date.now() }); keep('out', S.out); close(); if (navigator.onLine === false) toast('It goes to Avinash when there is internet'); sendOut(); }; });
@@ -199,7 +199,7 @@ const addDays = (d, n) => { const x = new Date(d + 'T12:00:00'); x.setDate(x.get
 function remBox(title, due) {
   const opts = [['1 month before', addDays(due, -30)], ['1 week before', addDays(due, -7)], ['On the day', due]].filter(x => x[1] > today()); if (!opts.length) opts.push(['Tomorrow', addDays(today(), 1)]);
   let pick = opts.length > 2 ? 1 : 0; const t = plain(title) + ': due ' + dmy(due);
-  modal('<h2>Remind me</h2><p style="margin:6px 0 10px"><b>' + esc(plain(title)) + '</b><br><span class="mut">Due ' + esc(dmy(due)) + '</span></p><div class="seg" role="group" aria-label="When">' + opts.map((o, i) => '<button type="button" data-o="' + i + '" aria-pressed="' + (i === pick) + '">' + o[0] + '</button>').join('') + '</div>' +
+  modal('<h2>Remind me</h2><p style="margin:6px 0 10px"><b class="ndt">' + esc(plain(title)) + '</b><br><span class="mut">Due ' + esc(dmy(due)) + '</span></p><div class="seg" role="group" aria-label="When">' + opts.map((o, i) => '<button type="button" data-o="' + i + '" aria-pressed="' + (i === pick) + '">' + o[0] + '</button>').join('') + '</div>' +
     '<button type="button" class="btn" data-ics>Put it in my calendar</button><a class="btn ghost" data-g target="_blank" rel="noopener noreferrer" style="margin-top:10px">Use Google Calendar</a><p class="xs mut" style="margin:10px 0 0;text-align:center">Only this title and the date go there.</p>', (m, close) => {
     const g = () => { m.querySelector('[data-g]').href = gcal(t, opts[pick][1]); }; g();
     m.querySelectorAll('[data-o]').forEach(b => b.onclick = () => { pick = +b.dataset.o; m.querySelectorAll('[data-o]').forEach(o => o.setAttribute('aria-pressed', String(o === b))); g(); });

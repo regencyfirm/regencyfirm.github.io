@@ -67,8 +67,7 @@ function prLoad() {   // today's list, once a day; the same on every phone
   })().catch(e => S.net ? e.message : pt('noNet')).finally(() => { prLoading = null; }));
 }
 async function prPhotos() {
-  try { const have = new Set(await DB.keys('thumbs')), ids = [...new Set(Object.values(PR.F.ph))].filter(i => !have.has(i));
-    while (ids.length) { const r = await call('api_fapThumbs', ids.splice(0, 24)); for (const k of Object.keys(r || {})) await DB.put('thumbs', k, r[k]); } } catch (e) { /* photos are extra */ }
+  try { await thumbAll(Object.values(PR.F.ph)); } catch (e) { /* photos are extra */ }
 }
 
 /* ---------------------------------------------------------------- the card: the same number gives the same card on every phone with the day's list */

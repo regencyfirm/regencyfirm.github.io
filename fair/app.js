@@ -3,7 +3,7 @@
    the order being taken (saved on every tap) and the orders waiting to send (outbox). Booking itself is in book.js. The server is the
    Regency app (Fap.js, Fr5.js). */
 'use strict';
-const VER = '2026-12-30f';
+const VER = '2026-12-31a';
 const Q = new URLSearchParams(location.search);
 const API = Q.get('api') || 'https://script.google.com/macros/s/AKfycbwoCvLVjMpwo2BGd6uI_JyBPwTSpCSXsK3ePJZ4EWqN51uE-QhdabSFTRNRWLPjGd0Jbw/exec';
 const TEST = Q.has('test');   // short timers for the checks before go-live
@@ -35,8 +35,10 @@ let saveChain = Promise.resolve();
 const keepOrd = () => { S.ord.changed = Date.now(); const o = JSON.parse(JSON.stringify(S.ord)); saveChain = saveChain.then(() => DB.put('kv', o.prac ? 'pord' : 'ord', o)).catch(() => {}); };
 
 /* ---------------------------------------------------------------- server calls (plain text POST: no preflight) */
+const WAIT = { api_fapLoad: 150000, api_fapSave: 45000, api_fapStockSave: 120000, api_fapOfc: 60000 };   // the others 30 s; Load waits longest: the evening before, every phone loads at once
+const BUSY = /someone else is saving|too many|timed? ?out|try again|unavailable|internal error|server error/i;   // Google has no room this moment: the order waits a few seconds, nobody has to do anything
 async function post(fn, args, ms) {
-  const c = new AbortController(), t = setTimeout(() => c.abort(), ms || 30000);
+  const c = new AbortController(), t = setTimeout(() => c.abort(), ms || WAIT[fn] || 30000);
   try {
     const r = await fetch(API, { method: 'POST', credentials: 'omit', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ fn: fn, args: args }), signal: c.signal });
     const j = await r.json(); setNet(true);
@@ -169,22 +171,23 @@ function leftOf(d) {
   if (PR.on) { const L = fd().left[d] ? fd().left[d].slice() : null, c = S.ord && S.ord.lines.find(l => l.d === d); if (L && c) c.q.forEach((q, i) => { L[i] -= q; }); return L; }   // practice: every order starts from the day's full stock
   const b = (S.bal && S.bal.left && S.bal.left[d]) || (S.F.left && S.F.left[d]); if (!b) return null; const L = b.slice(), t = S.bal ? S.bal.t : 0;
   const take = (lines, k) => (lines || []).forEach(l => { if (l[0] === d && !l[4]) l[2].forEach((q, i) => { L[i] -= q * k; }); });
-  S.ob.forEach(x => { take(newOf(x), 1); take(x.was, -1); }); S.recent.forEach(x => { if (x.t > t) { take(x.lines, 1); take(x.was, -1); } });
+  S.ob.forEach(x => { take(newOf(x), 1); take(x.was, -1); }); S.recent.forEach(x => { if (after(x, t)) { take(x.lines, 1); take(x.was, -1); } });
   if (S.ord && S.ord.edit) take(S.ord.edit.was, -1);   // an order being changed: its own pieces are free to use again
   const cur = S.ord && S.ord.lines.find(l => l.d === d); if (cur && !S.ord.test) cur.q.forEach((q, i) => { L[i] -= q; });
   return L;
 }
+const after = (x, t) => x.s && S.bal && S.bal.s != null ? x.s > S.bal.s + 50 : x.t > t;   // an order of this phone the server's balance does not count yet (31 Dec: by the server's own time; for up to 45 s it was taken off twice)
 const newOf = x => x.o.cancel || x.o.test ? [] : x.o.lines;   // the pieces a waiting order will hold on the server (was: what it holds there now)
 function bookedOf(code) {   // pieces booked by the party at this fair: server + this phone's waiting orders + this order
   let n = ((S.bal && S.bal.pty) || S.F.pty || {})[code] || 0; const t = S.bal ? S.bal.t : 0;
   S.ob.forEach(x => { if (x.o.code === code) n += pcsOf(newOf(x)) - pcsOf(x.was); });
-  S.recent.forEach(x => { if (x.code === code && x.t > t) n += pcsOf(x.lines) - pcsOf(x.was); });
+  S.recent.forEach(x => { if (x.code === code && after(x, t)) n += pcsOf(x.lines) - pcsOf(x.was); });
   if (S.ord && S.ord.code === code && !S.ord.test) n += ordPcs(S.ord) - (S.ord.edit ? pcsOf(S.ord.edit.was) : 0);
   return n;
 }
 function extraUsed(d) {   // extra pieces booked for a design so far: the server's stock gone below zero, this phone's waiting orders, this order
   const b = (S.bal && S.bal.left && S.bal.left[d]) || (S.F.left && S.F.left[d]) || [], ex = L => sum((L || []).filter(l => l[0] === d && /EXTRA/.test(l[4])).map(l => sum(l[2]))); let n = sum(b.map(q => Math.max(0, -q)));
-  const t = S.bal ? S.bal.t : 0; S.ob.forEach(x => { n += ex(newOf(x)) - ex(x.was); }); S.recent.forEach(x => { if (x.t > t) n += ex(x.lines) - ex(x.was); }); if (S.ord && S.ord.edit) n -= ex(S.ord.edit.was);
+  const t = S.bal ? S.bal.t : 0; S.ob.forEach(x => { n += ex(newOf(x)) - ex(x.was); }); S.recent.forEach(x => { if (after(x, t)) n += ex(x.lines) - ex(x.was); }); if (S.ord && S.ord.edit) n -= ex(S.ord.edit.was);
   const c = S.ord && S.ord.lines.find(l => l.d === d); return n + (c ? sum(c.ex) : 0);
 }
 const linePcs = l => sum(l.q) + sum(l.ex) + sum(l.bo);
@@ -198,7 +201,19 @@ function lastFor(code, d) {   // last fair pieces of this design, else of its fa
 }
 async function thumb(img, d) {
   const id = (fd().ph || {})[d]; if (!id || !img) return; S.th = S.th || {};
-  const src = S.th[id] || (S.th[id] = await DB.get('thumbs', id).catch(() => null)); if (src) { img.src = src; img.alt = d; }
+  let src = S.th[id] || (S.th[id] = await DB.get('thumbs', id).catch(() => null));
+  if (!src && S.net && !(S.thNo = S.thNo || {})[id]) { S.thNo[id] = 1; src = S.th[id] = await thumbGet(id) || (S.sess && (await call('api_fapThumbs', [id]).catch(() => ({})) || {})[id]) || null; if (src) DB.put('thumbs', id, src).catch(() => {}); }   // not on the phone yet: fetched when it is looked at
+  if (src) { img.src = src; img.alt = d; }
+}
+async function thumbGet(id) {   // the small picture straight from Google's picture address, as text for the phone's own store; '' = not there
+  const c = new AbortController(), t = setTimeout(() => c.abort(), 20000);
+  try { const r = await fetch('https://lh3.googleusercontent.com/d/' + encodeURIComponent(id) + '=w240', { credentials: 'omit', referrerPolicy: 'no-referrer', signal: c.signal }); if (r.status === 429 || r.status >= 500) return null; if (!r.ok) return ''; const b = await r.blob();
+    return /^image\//.test(b.type) && b.size < 150000 ? await new Promise(ok => { const f = new FileReader(); f.onload = () => ok(f.result); f.onerror = () => ok(''); f.readAsDataURL(b); }) : ''; } catch (e) { return null; } finally { clearTimeout(t); }
+}
+async function thumbAll(ids, say) {   // six at a time; when Google asks for a pause, all six wait; what is still missing comes with the next Load or when the design is opened
+  const have = new Set(await DB.keys('thumbs')), L = [...new Set(ids)].filter(i => !have.has(i)), n = L.length; let done = 0, bad = 0;
+  const one = async () => { while (L.length && bad < 12) { const i = L.shift(), p = await thumbGet(i); if (p == null) { bad++; L.push(i); await new Promise(z => setTimeout(z, 1000 * bad)); continue; } bad = 0; if (p) await DB.put('thumbs', i, p); done++; if (say && (done % 24 === 0 || done === n)) say(done, n); } };
+  await Promise.all([1, 2, 3, 4, 5, 6].map(one)); return L.length;
 }
 
 /* ---------------------------------------------------------------- start */
@@ -272,7 +287,7 @@ function home() {
   const H = S.hist, ab = (id, ic, t) => '<button type="button" class="ab" id="' + id + '">' + ico(ic) + t + '</button>', open = F && S.ord && S.ord.fair === F.fair.name && S.ord.lines.length;
   const row = (h, i) => '<button type="button" class="row" data-h="' + i + '"><span class="m"><b>' + esc(h.party) + '</b><span class="xs mut">' + esc(h.at) + (h.test ? ' · test' : '') + '</span>' + (h.note ? '<span class="xs" style="color:var(--amb);font-weight:600">' + esc(h.note) + '</span>' : '') + '</span><span class="r"><b' + (h.cx ? ' style="text-decoration:line-through"' : '') + '>' + fmt(h.pcs) + ' pcs</b><span>' + ordState(h) + (h.hold ? '<span class="tag red">On hold</span>' : '') + '</span></span></button>';
   app().innerHTML = topBar(F ? F.fair.name : 'Regency Fair', F ? 'Loaded ' + F.at + ' · ' + fmt(Object.keys(F.st).length) + ' designs' : 'No fair on this phone yet', '', '<button type="button" class="lnk" id="hmore" aria-label="More">' + ico('dots') + '</button>') +
-    '<div class="wrap">' + (F ? '' : '<div class="sh" style="padding:14px"><p style="margin:0">Load the fair the evening before, on Wi-Fi. Orders then work without internet.</p></div>') +
+    '<div class="wrap">' + (oldList() ? '<div class="banner">' + ico('load') + '<span>The stock list changed after this phone loaded it. Tap Load again.</span></div>' : '') + (F ? '' : '<div class="sh" style="padding:14px"><p style="margin:0">Load the fair the evening before, on Wi-Fi. Orders then work without internet.</p></div>') +
     (F ? (pd ? '<button type="button" class="btn" id="hprac" style="margin-bottom:12px;padding:22px;font-size:19px">Open practice</button>' : '') + (open ? '<button type="button" class="btn" id="hcarry" style="margin-bottom:12px">Carry on: ' + esc(S.ord.party) + ', ' + fmt(ordPcs(S.ord)) + ' pcs</button>' : '') +
       '<button type="button" class="btn' + (pd || open ? ' ghost' : '') + '" id="hnew" style="margin-bottom:12px;padding:' + (pd || open ? '16px' : '22px;font-size:19px') + '">' + (pd ? 'New real order' : 'New order') + '</button>' : '<button type="button" class="btn" id="hload" style="margin-bottom:12px;padding:22px;font-size:19px">Load fair</button>') + mine +
     '<p class="sm mut" id="lfst" role="status" style="margin:0 2px 12px" hidden></p>' + (F ? '<div class="gr3">' + ab('hload', 'load', 'Load again') + (u.board ? ab('hbrd', 'up', F.me ? 'My parties' : 'Live board') : '') + ab('hlow', 'low', 'Running out') + (u.ofc || u.see ? ab('hofc', 'ofc', 'Office') : '') + (prCan() && !pd ? ab('hprac', 'prac', 'Practice') : '') + '</div>' : '') +
@@ -295,15 +310,11 @@ async function loadFair(name) {
     st('Loading the fair…'); const F = await call('api_fapLoad', name || '');
     if (!F || F.none) { st('No fair set up yet in the Regency app.'); if (b) b.disabled = false; return; }
     if (F.user) { S.sess.user = F.user; DB.put('kv', 'sess', S.sess); }
-    const first = !S.F; F.bal = null; S.F = F; S.bal = { t: Date.now(), left: F.left, pty: F.pty, ex: F.ex, at: F.at };
+    const first = !S.F; F.bal = null; S.F = F; S.bal = { t: Date.now(), s: F.s, left: F.left, pty: F.pty, ex: F.ex, at: F.at, ls: F.ls };
     await DB.put('kv', 'F', F); await DB.put('kv', 'bal', S.bal);
-    const have = new Set(await DB.keys('thumbs')), ids = [...new Set(Object.values(F.ph || {}))].filter(i => !have.has(i));
-    let done = 0; const total = ids.length;
-    const batch = async () => { while (ids.length) { const part = ids.splice(0, 24); const r = await call('api_fapThumbs', part).catch(() => ({}));
-      for (const k of Object.keys(r || {})) await DB.put('thumbs', k, r[k]); done += part.length; st('Photos ' + done + ' / ' + total); } };
-    await Promise.all([batch(), batch()]);
-    st(''); if (S.view === 'home') { if (first) prLand(); else home(); } if (!PR.on) toast('Fair loaded: ' + plural(Object.keys(F.st).length, 'design') + ', ' + F.parties.length + ' parties');
-  } catch (e) { st(S.net ? e.message : 'No internet: load the fair on Wi-Fi.'); if (b) b.disabled = false; }
+    const miss = await thumbAll(Object.values(F.ph || {}), (a, n) => st('Photos ' + fmt(a) + ' of ' + fmt(n)));
+    st(miss ? plural(miss, 'photo') + ' did not come. Orders work without them; tap Load again later.' : ''); if (S.view === 'home') { if (first) prLand(); else home(); } if (!PR.on) toast('Fair loaded: ' + plural(Object.keys(F.st).length, 'design') + ', ' + F.parties.length + ' parties');
+  } catch (e) { st(e.name === 'AbortError' ? 'Google is slow just now. Wait a minute, then tap Load fair again.' : S.net ? e.message : 'No internet: load the fair on Wi-Fi.'); if (b) b.disabled = false; }
 }
 
 /* ---------------------------------------------------------------- party */
@@ -331,7 +342,8 @@ const dmy = s => { const m = /^(\d{4})-(\d\d)-(\d\d)/.exec(String(s || '')); ret
 const plural = (n, w) => fmt(n) + ' ' + w + (n === 1 ? '' : 's');
 
 /* ---------------------------------------------------------------- background: outbox, draft copy, live balance */
-let flushing = false;
+let flushing = false, soonT = null;
+const soon = () => { clearTimeout(soonT); soonT = setTimeout(flush, (TEST ? 300 : 2500) * (1 + Math.random())); };   // its turn again in 3 to 5 seconds, not all phones at the same moment
 async function flush() {
   if (flushing || !S.sess || !S.ob.length) return; flushing = true;
   try {
@@ -339,7 +351,8 @@ async function flush() {
       if (!S.ob.includes(it)) continue;   // a newer version took its place meanwhile
       if (it.err && Date.now() - (it.tried || 0) < T.again) continue;   // refused a moment ago: once a minute, not every 8 seconds
       const his = it.uid && it.uid !== S.sess.user.id; if (his && !it.mk) continue;   // another person's, without his mark: it waits for him
-      let r; try { r = await call('api_fapSave', it.fair, his ? Object.assign({ mk: it.mk }, it.o) : it.o, status()); } catch (e) { if (!e.srv) break; r = { error: e.message }; }
+      let r; try { r = await call('api_fapSave', it.fair, his ? Object.assign({ mk: it.mk }, it.o) : it.o, status()); } catch (e) { if (!e.srv) break; r = BUSY.test(e.message) ? { busy: 1 } : { error: e.message }; }
+      if (r && r.busy) { soon(); break; }   // others are saving: it stays 'Waiting to send'
       const h = S.hist.find(x => x.pid === it.pid), cur = S.ob.find(x => x.pid === it.pid);
       if (r && r.error && !r.locked) { if (h) h.err = r.error; it.err = r.error; it.tried = Date.now(); if (cur === it) await DB.put('outbox', it.pid, it); continue; }
       if (cur !== it) { if (cur) { cur.was = r.locked || r.conflict ? cur.was : newOf(it); await DB.put('outbox', cur.pid, cur); } if (h && r.no) h.no = r.no; continue; }   // changed or cancelled while it was being sent: the newer one goes next
@@ -348,7 +361,7 @@ async function flush() {
       if (r.locked) { if (h) { if (h.back) Object.assign(h, h.back); h.note = r.error; } toast(r.error); }   // already in Pratham: the order stays as it was
       else if (r.conflict) { if (h) h.conf = r; toast((h ? h.party : 'An order') + ': the office changed it. Open it to choose.'); buzz([40, 60, 40]); }
       else {
-        S.recent.push({ t: Date.now(), code: it.o.code, lines: newOf(it), was: it.was || [] }); DB.put('kv', 'recent', S.recent);
+        S.recent.push({ t: Date.now(), s: r.s || 0, code: it.o.code, lines: newOf(it), was: it.was || [] }); DB.put('kv', 'recent', S.recent);
         if (h) { h.hold = r.hold || h.hold || ''; delete h.back; if (r.lines) h.lines = r.lines; delete h.note; delete h.miss; if (r.moved && r.moved.length) { h.miss = r.moved; h.note = r.moved.map(m => m[0] + ': ' + szTxt(m[0], m[1]) + (m[2] === 'BO' ? ' on back-order' : ' as extra')).slice(0, 3).join(' · ') + ', booked by somebody else first'; toast('Order ' + r.no + ', ' + h.note); buzz([40, 60, 40]); }
           else if (r.freed && r.freed.length) { h.note = r.freed.map(m => m[0] + ': ' + szTxt(m[0], m[1])).slice(0, 3).join(' · ') + ' came from stock after all'; toast('Order ' + r.no + ', ' + h.note); } }
         if (r.hold) toast('Order ' + r.no + ' saved · on hold: waits for Niraj or the owner');   // Hold supply v2 (owner 27 Dec): the party is on hold
@@ -358,19 +371,23 @@ async function flush() {
     await DB.put('kv', 'hist', S.hist);
   } finally { flushing = false; pill(); if (S.view === 'home') home(); else if (S.view === 'low') lowDraw(); else if (S.view === 'board' && S.brd) boardDraw(); else if (S.view === 'done') { doneState(); const h = S.doneH; if (h && h.lines && !h.cx && $('dpv') && (h.no || 0) !== COPY.no) copyShow(h); } }
 }
+let drafting = false, asking = false;   // one at a time: a slow answer never runs into the next
 async function draft() {
-  const o = realOrd(); if (!o || o.prac || o.edit || o.test || !S.sess || !o.lines.length || (o.drafted && o.drafted >= o.changed)) return;
+  const o = realOrd(); if (drafting || !o || o.prac || o.edit || o.test || !S.sess || !o.lines.length || (o.drafted && o.drafted >= o.changed)) return;
   const at = Date.now(), lines = [];
   o.lines.forEach(l => { if (sum(l.q)) lines.push([l.d, l.fit, l.q, l.scan, '', '']); if (sum(l.ex)) lines.push([l.d, l.fit, l.ex, l.scan, 'EXTRA', '']); if (sum(l.bo)) lines.push([l.d, l.fit, l.bo, l.scan, 'BO', '']); });
-  try { await call('api_fapDraft', o.fair, { pid: o.pid, code: o.code, party: o.party, lines: lines }, status()); if (realOrd() === o) { o.drafted = at; DB.put('kv', 'ord', JSON.parse(JSON.stringify(o))).catch(() => {}); } } catch (e) { /* next time */ }
+  drafting = true;
+  try { await call('api_fapDraft', o.fair, { pid: o.pid, code: o.code, party: o.party, lines: lines }, status()); if (realOrd() === o) { o.drafted = at; DB.put('kv', 'ord', JSON.parse(JSON.stringify(o))).catch(() => {}); } } catch (e) { /* next time */ } finally { drafting = false; }
 }
+const oldList = () => !!(S.F && S.F.ls && S.bal && S.bal.ls && S.bal.ls !== S.F.ls);   // the office changed the fair stock list after this phone loaded it
+function newList(ls) { if (!S.F || !S.F.ls || !ls || ls === S.F.ls || S.lsSaid === ls) return; S.lsSaid = ls; S.bal.ls = ls; toast('The stock list is new: tap Load again on the first page'); if (S.view === 'home') home(); }
 async function balance() {
-  if (!S.sess || !S.F || document.hidden) return; const t = Date.now();
+  if (asking || !S.sess || !S.F || document.hidden) return; const t = Date.now(); asking = true;
   try {
-    const b = await call('api_fapBalance', S.F.fair.name, Object.assign(status(), { tag: S.bal && S.bal.tag })); if (b && b.same) { S.bal.t = t; S.bal.at = b.at; return; } if (!b || !b.left) return;
-    S.bal = { t: t, left: b.left, pty: b.pty, ex: b.ex, at: b.at, tag: b.tag }; S.recent = S.recent.filter(x => x.t > t - 60000); DB.put('kv', 'bal', S.bal).catch(() => {});
+    const b = await call('api_fapBalance', S.F.fair.name, Object.assign(status(), { tag: S.bal && S.bal.tag })); if (b && b.same) { S.bal.t = t; S.bal.at = b.at; S.bal.s = b.s; newList(b.ls); return; } if (!b || !b.left) return;
+    S.bal = { t: t, s: b.s, left: b.left, pty: b.pty, ex: b.ex, at: b.at, tag: b.tag, ls: b.ls }; newList(b.ls); S.recent = S.recent.filter(x => x.t > t - 60000); DB.put('kv', 'bal', S.bal).catch(() => {});
     if (S.view === 'order') { design(); totals(); } else if (S.view === 'home') home(); else if (S.view === 'low') lowDraw();
-  } catch (e) { /* the last copy stays in use */ }
+  } catch (e) { /* the last copy stays in use */ } finally { asking = false; }
 }
 
 /* ---------------------------------------------------------------- Office (owner, Rahul, Alisha): fair stock, warehouse picks, phones, Pratham Excel */
@@ -502,14 +519,16 @@ async function phones(box) {
 }
 async function pratham(box) {
   const fair = S.F ? S.F.fair.name : '';
-  box.innerHTML = '<div class="sh" style="padding-bottom:12px"><h3>Orders for Pratham</h3><button type="button" class="btn" id="pxgo" style="margin-top:8px"' + (fair ? '' : ' disabled') + '>Download for ' + esc(fair || 'the fair') + '</button><details class="fold2"><summary>What is in the Excel</summary><p class="sm mut" style="margin:0 0 4px">Every saved order line with its mark: stock, extra booking, extra booking (core), back-order, as order. One sheet with all lines and one sheet per mark.</p></details></div>';
+  box.innerHTML = '<div class="sh" style="padding-bottom:12px"><h3>Orders for Pratham</h3><button type="button" class="btn" id="pxgo" style="margin-top:8px"' + (fair ? '' : ' disabled') + '>Download for ' + esc(fair || 'the fair') + '</button><details class="fold2"><summary>What is in the Excel</summary><p class="sm mut" style="margin:0 0 4px">Every saved order line with its mark: stock, extra booking, extra booking (core), back-order, as order. Tops (S M L) and bottoms (28 30 32) are on their own sheets, then one sheet per mark.</p></details></div>';
   $('pxgo').onclick = async () => { const b = $('pxgo'); b.disabled = true; b.textContent = 'Preparing…';
     try {
-      const [X, r] = await Promise.all([xlsx(), call('api_fapPratham', fair)]), head = ['Order', 'Date', 'Party code', 'Party', 'Salesman', 'Design', 'Group', 'Fit', 'MRP'].concat(SZ.map((s, i) => s + ' ' + WZ[i]), ['Pcs', 'Mark', 'Source', 'Ratio']);
-      const all = [head], by = {};
-      r.orders.forEach(o => o.lines.forEach(l => { const row = [o.no, o.date, o.code, o.party, o.exec, l[0], l[1], l[2], l[3]].concat(l[4], [sum(l[4]), MARK[l[5]] || l[5], l[6], l[7] ? 'Ratio changed' : '']); all.push(row); (by[MARK[l[5]] || l[5]] = by[MARK[l[5]] || l[5]] || [head]).push(row); }));
-      const wb = X.utils.book_new(), w = [7, 10, 10, 26, 16, 12, 14, 8, 8].concat(SZ.map(() => 7), [7, 18, 12, 14]);
-      X.utils.book_append_sheet(wb, sheetOf(X, all, w), 'All lines'); Object.keys(by).forEach(k => X.utils.book_append_sheet(wb, sheetOf(X, by[k], w), k.slice(0, 31)));
-      X.writeFile(wb, 'Fair orders for Pratham - ' + fair + '.xlsx'); toast((all.length - 1) + ' lines');
+      const [X, r] = await Promise.all([xlsx(), call('api_fapPratham', fair)]), head = b => ['Order', 'Date', 'Party code', 'Party', 'Salesman', 'Design', 'Group', 'Fit', 'MRP'].concat(b ? WZ : SZ, ['Pcs', 'Mark', 'Source', 'Ratio', 'Rest of this order']);
+      const bot = l => +(isBottom(l[0]) || /TROUSER|DENIM|JEAN|BOTTOM/i.test(l[1]) || /^[FAP]\/F$/i.test(l[2])), by = {}; let n = 0;   // tops S M L, bottoms 28 30 32: a sheet each
+      const put = (k, b, row) => (by[k] = by[k] || [head(b)]).push(row);
+      r.orders.forEach(o => { const tot = [0, 0]; o.lines.forEach(l => { tot[bot(l)] += sum(l[4]); }); o.lines.forEach(l => { const b = bot(l), m = MARK[l[5]] || l[5], rest = tot[1 - b]; n++;
+        const row = [o.no, o.date, o.code, o.party, o.exec, l[0], l[1], l[2], l[3]].concat(l[4], [sum(l[4]), m, l[6], l[7] ? 'Ratio changed' : '', rest ? rest + ' pcs on sheet ' + (b ? 'Tops' : 'Bottoms') : '']); put(b ? 'Bottoms' : 'Tops', b, row); put(m + (b ? ' · bottoms' : ' · tops'), b, row); }); });
+      const wb = X.utils.book_new(), w = [7, 10, 10, 26, 16, 12, 14, 8, 8].concat(SZ.map(() => 7), [7, 18, 12, 14, 24]);
+      Object.keys(by).sort((a, b) => /^(Tops|Bottoms)$/.test(b) - /^(Tops|Bottoms)$/.test(a) || b.localeCompare(a)).forEach(k => X.utils.book_append_sheet(wb, sheetOf(X, by[k], w), k.slice(0, 31)));
+      X.writeFile(wb, 'Fair orders for Pratham - ' + fair + '.xlsx'); toast(n + ' lines');
     } catch (e) { toast(e.message); } b.disabled = false; b.textContent = 'Download for ' + fair; };
 }
