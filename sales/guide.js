@@ -4,9 +4,15 @@
 'use strict';
 const GD = {
   signin: `Pick your language on top. | పైన మీ భాష ఎంచుకోండి. | ऊपर अपनी भाषा चुनें।
-Type the same login ID and PIN as in the Regency app. | Regency యాప్‌లో వాడే అదే లాగిన్ ID, PIN టైప్ చేయండి. | वही लॉगिन ID और PIN लिखें जो Regency ऐप में है।
+Type your login ID and PIN. The first time they are in the WhatsApp message. | మీ లాగిన్ ID, PIN టైప్ చేయండి. మొదటిసారి అవి WhatsApp మెసేజ్‌లో ఉంటాయి. | अपना लॉगिन ID और PIN लिखें। पहली बार वे WhatsApp मैसेज में हैं।
 Tap Sign in. You need the internet only this once. | సైన్ ఇన్ నొక్కండి. ఇంటర్నెట్ ఈ ఒక్కసారే కావాలి. | साइन इन दबाएँ। इंटरनेट सिर्फ़ इसी बार चाहिए।
-PIN forgotten? Ask Mahesh for a new one. | PIN మర్చిపోయారా? మహేష్‌ని కొత్తది అడగండి. | PIN भूल गए? महेश से नया माँगें।`,
+PIN forgotten? Ask Avinash for a new one. | PIN మర్చిపోయారా? అవినాష్‌ని కొత్తది అడగండి. | PIN भूल गए? अविनाश से नया माँगें।`,
+  newpin: `Think of 6 digits you will remember. Not 123456. | మీకు గుర్తుండే 6 అంకెలు అనుకోండి. 123456 వద్దు. | 6 अंक सोचें जो आपको याद रहें। 123456 नहीं।
+Type them twice, the same both times. | రెండుసార్లు అదే టైప్ చేయండి. | दोनों बार वही लिखें।
+Tap [Save my PIN]. The PIN from the message stops working. | [Save my PIN] నొక్కండి. మెసేజ్‌లోని PIN ఇక పనిచేయదు. | [Save my PIN] दबाएँ। मैसेज वाला PIN अब नहीं चलेगा।`,
+  visit: `Tap [I was at a shop] and pick the shop. | [I was at a shop] నొక్కి షాపు ఎంచుకోండి. | [I was at a shop] दबाकर दुकान चुनें।
+Write one line: whom you met, what he wants, which day he will pay. | ఒక లైన్ రాయండి: ఎవరిని కలిశారు, ఏం కావాలి, ఏ రోజు కడతారు. | एक लाइन लिखें: किससे मिले, क्या चाहिए, किस दिन पैसे देंगे।
+A photo is not a must. Tap [Save visit]. | ఫోటో తప్పనిసరి కాదు. [Save visit] నొక్కండి. | फोटो ज़रूरी नहीं। [Save visit] दबाएँ।`,
   today: `The two bars show this month: pieces sold and money collected. Tap them for more. | రెండు గీతలు ఈ నెలవి: అమ్మిన పీసులు, వసూలైన డబ్బు. వివరాలకు నొక్కండి. | दो पट्टियाँ इस महीने की हैं: बिके पीस और वसूली। ज़्यादा जानने के लिए दबाएँ।
 At the shop, tap [Visited] beside its name. | షాపులో ఉన్నప్పుడు పేరు పక్కన [Visited] నొక్కండి. | दुकान पर पहुँचकर उसके नाम के पास [Visited] दबाएँ।
 Tap a party's name for its dues, bills and last visit. | పార్టీ పేరు నొక్కితే బాకీ, బిల్లులు, చివరి విజిట్ కనిపిస్తాయి. | पार्टी के नाम पर दबाएँ: बकाया, बिल और पिछली विज़िट दिखेगी।
@@ -97,7 +103,7 @@ Stores are listed by sale, against the same days last month. | స్టోర�
 [Send picture] shows the report first, then shares it on WhatsApp. | [Send picture] ముందు రిపోర్ట్ చూపించి, తర్వాత WhatsAppలో పంపుతుంది. | [Send picture] पहले रिपोर्ट दिखाता है, फिर WhatsApp पर भेजता है।`
 };
 function gdKey() {
-  if (!S.sess) return 'signin'; const c = S.cur && S.cur.k; if (c && GD[c]) return c;
+  if (!S.sess) return document.getElementById('np1') ? 'newpin' : 'signin'; if (document.getElementById('fsc')) return fsNow().g; const c = S.cur && S.cur.k; if (c && GD[c]) return c;
   if (S.tab === 'order') return S.ord ? 'order' : 'pick'; if (S.tab === 'stock') return S.stv === 's' ? 'share' : S.stv === 'f' ? 'fash' : S.stv === 'all' ? 'stock' : 'cat';
   if (S.tab === 'rs') { const k = (S.rv && S.rv.k) || 'home', R = S.D && S.D.rs; return 'rs_' + (k === 'home' && (rsm() || (R && R.who === 'ord')) ? 'all' : k); }
   return S.tab;

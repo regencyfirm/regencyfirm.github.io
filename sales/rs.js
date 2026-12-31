@@ -69,10 +69,11 @@ function rspForget() {   // sign-out: pay, drafts and the stores' copy (mobiles)
 function rsDraft(d) { S.rdr = d; if (d) { d.u = S.sess.user.id; keep('rsd', JSON.parse(JSON.stringify(d))); } else DB.del('kv', 'rsd').catch(() => {}); }
 
 /* ---------------------------------------------------------------- the tab */
-function rsGo(v) { S.rv = v; if (!v || v.k !== 'pay') S.rpay = null; window.scrollTo(0, 0); rsTab(); }
+function rsGo(v) { S.rv = v; if (v) fsDone('rs_' + v.k); if (!v || v.k !== 'pay') S.rpay = null; window.scrollTo(0, 0); rsTab(); }
 function rsTab() {
-  const R0 = S.D && S.D.rs; if (!R0) return page('RS stores', '', loading());
-  if (R0.err) return page('RS stores', '', '<div class="rsh"><p class="att" style="margin:0">' + esc(R0.err) + '</p></div>');
+  const R0 = S.D && S.D.rs; if (!R0 && !fsOn()) return page('RS stores', '', loading());
+  if (R0 && R0.err) return page('RS stores', '', '<div class="rsh"><p class="att" style="margin:0">' + esc(R0.err) + '</p><button type="button" class="btn" data-again>Try again</button></div>');
+  if (fsOn()) return fsPage();
   if (S.rdr === undefined || S.rdr === null && !S.rdl) { S.rdl = 1; DB.get('kv', 'rsd').then(d => { if (d && S.sess && d.u === S.sess.user.id && !S.rdr) S.rdr = d; }).catch(() => {}); }
   if (rsm() && !(R0.est && R0.rep) && /^(stock|store|base|rep)$/.test((S.rv || {}).k)) { S.rv = null; toast('Getting the latest figures. Try again in a moment.'); }   // a copy kept from before this version
   const v = S.rv || { k: 'home' }, f = $('rsform'); if (f && f.dataset.k === JSON.stringify(v)) { asOf(); pill(); return; }   // being typed: a refresh never wipes it
@@ -197,6 +198,7 @@ function rsAll(R) {
     (m && chk.length ? '<button type="button" class="rsw a" data-rv=\'{"k":"reqs"}\'>' + chk.length + (chk.length === 1 ? ' requirement' : ' requirements') + ' to check</button>' : '') +
     (!m ? fold('nt', 'Not typed yet', no.length, no.map(row).join(''), 0) : no.length ? '<div class="sh"><p class="lh">Not typed yet</p>' + (no.length > 5 && !S.rall ? no.slice(0, 4) : no).map(row).join('') + (no.length > 5 && !S.rall ? '<button type="button" class="more" id="rall">' + (no.length - 4) + ' more ›</button>' : '') + '</div>' : '') +
     (has.length ? fold('rt', 'Updated', has.length + (has.length === 1 ? ' store' : ' stores'), has.map(row).join(''), 0) : '') +
+    ((R.open || []).length ? fold('op', 'No person yet', R.open.length + (R.open.length === 1 ? ' store' : ' stores'), '<p class="sm mut">' + R.open.map(esc).join(', ') + '</p>', 0) : '') +
     '<div class="sh">' + (m ? rsBtn({ k: 'stock' }, 'Stock and refill', '', due.length ? due.length + ' to count' : sum(need) ? fmt(sum(need)) + ' pcs' : '') : '') + rsBtn({ k: 'reqs' }, 'Requirements', '', wr.length ? wr.length + ' with Rahul' : '') + (m ? rsBtn({ k: 'rep' }, 'Sale report', '', rsM3(t.slice(0, 7))) : '') + '</div>');
   $('rdp').onclick = () => { S.rday = rsAdd(day, -1); S.rall = 0; rsTab(); }; $('rdn').onclick = () => { S.rday = rsAdd(day, 1); S.rall = 0; rsTab(); }; if ($('rall')) $('rall').onclick = () => { S.rall = 1; rsTab(); };
   document.querySelectorAll('[data-wa]').forEach(b => b.onclick = () => rsRemind(R, b.dataset.wa, day)); rsWireErrs();

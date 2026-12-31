@@ -2,7 +2,7 @@
    Everything it shows is kept in the phone's own store (IndexedDB) and drawn from there first; the server (Sap.js in the Regency app)
    is asked in the background. Orders, visits, payment notes, papers (drop.js) and money collected at the shop go into an outbox and are sent when the signal is back. */
 'use strict';
-const VER = '2026-12-31b';
+const VER = '2026-12-31c';
 const Q = new URLSearchParams(location.search);
 const API = Q.get('api') || 'https://script.google.com/macros/s/AKfycbwoCvLVjMpwo2BGd6uI_JyBPwTSpCSXsK3ePJZ4EWqN51uE-QhdabSFTRNRWLPjGd0Jbw/exec';
 const TEST = Q.has('test');
@@ -209,7 +209,7 @@ const LOADED = window.REST || (document.readyState === 'complete' ? Promise.reso
     Object.assign(S, { sess: sess || null, zone: zone || 0, ob: (ob || []).sort((a, b) => a.t - b.t), hist: hist || [], ord: ord || null, dr: dr || [] });
     if (S.sess) { rest(); const [D, Kk, C, cp] = await Promise.all([DB.get('kv', 'D' + S.zone), DB.get('kv', 'K'), DB.get('kv', 'C'), DB.get('kv', 'cpick')]); S.D = D || null; S.K = Kk || null; S.C = C || null; S.cp = cp || []; await LOADED; await Promise.all([sugLoad(), trvLoad()]); }
   } catch (e) { /* private mode: works for this visit only */ }
-  if (!S.sess) { if (!first) signIn(); } else { await LOADED; go(tabs()[0]); }
+  if (!S.sess) { if (!first) signIn(); } else { await LOADED; fsLs('rg_in', '1'); go(fsTab() || tabs()[0]); }
   setInterval(() => { if (S.ob.length) flush(); }, T.out); setInterval(() => refresh(), T.ref);
   window.addEventListener('online', () => { flush(); refresh(); });
   document.addEventListener('visibilitychange', () => { if (!document.hidden) { flush(); if (!S.D || Date.now() - (S.D.got || 0) > 120000) refresh(); } });
@@ -227,7 +227,7 @@ async function refresh(force) {
     if (D.user.zone || D.user.owner) { const k = await call('api_sapStock').catch(() => null); if (k && k.rows) { S.K = k; keep('K', k); } }
     trvFetch(); S.cerr = ''; await catFetch(); ofrFresh();
     if (!S.modalOpen && !document.querySelector('.cmd')) redraw();
-  } catch (e) { if (e.srv && S.zone && /not one of yours/i.test(e.message)) { S.zone = 0; keep('zone', 0); more = true; } else if (e.srv) toast(e.message); } finally { S.busy = false; asOf(); if (more && S.sess) refresh(true); }
+  } catch (e) { if (e.srv && S.zone && /not one of yours/i.test(e.message)) { S.zone = 0; keep('zone', 0); more = true; } else if (e.srv) toast(e.message); if (!S.D && S.sess && !document.querySelector('.modal')) redraw(); } finally { S.busy = false; asOf(); if (more && S.sess) refresh(true); }
   return u;
 }
 const asTxt = () => { const D = S.D; return D ? 'Data as of ' + esc(D.at) + (D.sales && D.sales.asOf ? ' · dues as on ' + esc(dm(D.sales.asOf)) : '') : 'No data on this phone yet'; };
@@ -250,27 +250,33 @@ function page(title, sub, body, extra, left) {
   app().classList.remove('wide'); app().innerHTML = topBar(title, sub, left) + '<div class="wrap">' + (fresh ? '<div class="asof" id="asof"></div>' : '') + body + '</div>' + (extra || '') + nav();
   wireShell(); asOf();
 }
-function loading() { return S.D ? '' : '<div class="skel b"></div><div class="skel" style="width:70%"></div><div class="skel b"></div><p class="mut sm">' + (S.net ? 'Bringing your data onto this phone…' : 'No internet. Your data comes the first time the phone is online.') + '</p>'; }
+function loading() { return S.D ? '' : '<div class="skel b"></div><div class="skel" style="width:70%"></div><div class="skel b"></div><p class="mut sm">' + (S.net ? 'Bringing your data onto this phone…' : 'No internet. Your data comes the first time the phone is online.') + '</p><button type="button" class="btn ghost" data-again>Try again</button>'; }
+document.addEventListener('click', e => { if (S.sess && e.target.closest && e.target.closest('[data-again]')) { toast('Trying again…'); refresh(true); } });
 
 /* ---------------------------------------------------------------- sign in */
 function signIn(msg) {
-  S.tab = 'signin';
-  app().innerHTML = topBar('Regency Sales', 'Your parties, orders and stock', '', ' ') + '<div class="wrap">' + wBar() + '<h1 style="margin:12px 0 4px">Sign in</h1><p class="mut sm">Same login ID and PIN as the Regency app. The phone stays signed in for 5 days.</p>' +
-    '<label class="sm mut" for="sid">Login ID</label><input class="in" id="sid" autocomplete="username" autocapitalize="none" style="margin:4px 0 12px">' +
+  S.tab = 'signin'; if (!msg && fsNew()) return;   // a new person: language, then the home screen (first.js)
+  app().innerHTML = topBar('Regency Sales', 'Your parties, orders and stock', '', ' ') + '<div class="wrap">' + wBar() + '<h1 style="margin:12px 0 4px">Sign in</h1><p class="mut sm">' + (fsLs('rg_in') ? 'Same login ID and PIN as the Regency app. The phone stays signed in for 5 days.' : 'Your login ID and PIN are in the WhatsApp message from Regency.') + '</p>' +
+    '<label class="sm mut" for="sid">Login ID</label><input class="in" id="sid" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" value="' + esc(fsLs('rg_u') || '') + '" style="margin:4px 0 12px">' +
     '<label class="sm mut" for="spin">PIN</label><input class="in" id="spin" type="password" inputmode="numeric" autocomplete="current-password" style="margin:4px 0 16px">' +
-    '<p class="warn sm" id="serr">' + esc(msg || '') + '</p><button type="button" class="btn" id="sgo">Sign in</button></div>';
-  pill(); wWire(document, () => signIn(msg));
+    '<p class="warn sm" id="serr">' + esc(msg || '') + '</p><button type="button" class="btn" id="sgo">Sign in</button>' + fsHelp() + '</div>';
+  pill(); fsHelpWire(); wWire(document, () => signIn(msg));
   const run = async () => {
     const b = $('sgo'); b.disabled = true; b.textContent = 'Signing in…'; $('serr').textContent = '';
     try {
-      const r = await post('api_sapSignIn', [$('sid').value.trim(), $('spin').value.trim()]);
-      if (!r || r.error) throw new Error((r && r.error) || 'Sign-in failed.');
-      S.sess = { token: r.token, dev: r.dev, user: r.user }; await keep('sess', S.sess);
-      if (S.zone && !r.user.owner && !(r.user.zones || []).some(z => z[0] === S.zone)) { S.zone = 0; keep('zone', 0); }
-      await LOADED; const D = await DB.get('kv', 'D' + S.zone).catch(() => null); S.D = D && D.user && D.user.id === r.user.id ? D : null; go(tabs()[0]); refresh(true); flush();
-    } catch (e) { $('serr').textContent = e.srv || S.net ? e.message : 'No internet. Sign in needs the internet once.'; b.disabled = false; b.textContent = 'Sign in'; }
+      const id = $('sid').value.trim(), old = $('spin').value.trim(); if (!id || !old) { const e = new Error(id ? 'Type your PIN.' : 'Type your login ID.'); e.srv = e.own = 1; throw e; }
+      const r = await post('api_sapSignIn', [id, old, 1]);
+      if (!r || r.error) { const e = new Error((r && r.error) || 'Sign-in failed.'); e.srv = 1; throw e; }
+      if (r.must) return newPin(id, old, r.token, r.pl || 6);
+      await signedIn(r);
+    } catch (e) { $('serr').textContent = e.srv ? e.message : S.net ? 'The office did not answer. Tap Sign in again.' : 'No internet. Sign in needs the internet once.'; b.disabled = false; b.textContent = 'Sign in'; if (e.srv && !e.own && $('fsh')) $('fsh').open = true; }
   };
   $('sgo').onclick = run; $('spin').onkeydown = e => { if (e.key === 'Enter') run(); };
+}
+async function signedIn(r) {
+  S.sess = { token: r.token, dev: r.dev, user: r.user }; await keep('sess', S.sess); fsLs('rg_in', '1'); fsLs('rg_u', r.user.id);
+  if (S.zone && !r.user.owner && !(r.user.zones || []).some(z => z[0] === S.zone)) { S.zone = 0; keep('zone', 0); }
+  await LOADED; const D = await DB.get('kv', 'D' + S.zone).catch(() => null); S.D = D && D.user && D.user.id === r.user.id ? D : null; go(fsTab() || tabs()[0]); refresh(true); flush();
 }
 async function signOut(expired) {
   if (!expired) { if (S.ob.length && !(await ask('Still waiting to send', S.ob.length + ' item(s) have not gone yet. Sign out anyway? They stay on this phone and go after the next sign-in.', 'Sign out', 'Stay'))) return;
@@ -280,12 +286,12 @@ async function signOut(expired) {
 }
 function moreMenu() {
   const u = S.sess.user, Z = (S.D && S.D.zones) || [], mr = (a, i, t, s) => '<button type="button" class="row mnr" ' + a + '>' + ico(i) + '<div class="m"><b>' + t + '</b>' + (s ? '<span class="xs mut">' + s + '</span>' : '') + '</div>' + ico('go') + '</button>';
-  modal('<h2>' + esc(u.name) + '</h2><p class="mut sm">' + esc(u.role) + (zoneWord() ? ' · ' + zoneWord() : u.zone ? ' · zone ' + u.zone : '') + ' · app ' + VER + '</p>' + wBar() + mr('data-r', 'ref', 'Refresh', asTxt()) + (tvOn() ? mr('data-tv', 'money', 'Travel claim') : '') + mr('data-g', 'book', 'How to use the app (guides)') + mr('data-o', 'out', 'Sign out') +
+  modal('<h2>' + esc(u.name) + '</h2><p class="mut sm">' + esc(u.role) + (zoneWord() ? ' · ' + zoneWord() : u.zone ? ' · zone ' + u.zone : '') + ' · app ' + VER + '</p>' + wBar() + mr('data-r', 'ref', 'Refresh', asTxt()) + (tvOn() ? mr('data-tv', 'money', 'Travel claim') : '') + mr('data-g', 'book', 'How to use the app (guides)') + (fsHid() ? mr('data-fs', 'ok', 'First steps') : '') + mr('data-o', 'out', 'Sign out') +
     (u.owner && Z.length ? '<p class="sm" style="margin:12px 0 6px"><b>Show zone</b></p><div class="chips">' + Z.map(z => '<button type="button" class="chip" data-z="' + z[0] + '" aria-pressed="' + ((S.zone || S.D.sales && S.D.sales.zone) === z[0]) + '">' + z[0] + ' · ' + esc(z[1]) + '</button>').join('') + '</div>' : '') +
     (S.ob.length ? '<p class="sm" style="margin:12px 0 4px"><b>Waiting to send</b></p>' + S.ob.map(x => '<div class="row"><div class="m"><b>' + esc(x.label) + '</b><span class="xs ' + (x.err ? 'att' : 'mut') + '">' + esc(x.err || 'Goes when the signal is back') + '</span></div>' + (x.err ? '<button type="button" class="lnk sm" data-drop="' + esc(x.pid) + '">Remove</button>' : '') + '</div>').join('') : '') +
     '<div class="acts"><button type="button" class="btn" data-c>Close</button></div>',
   (m, close) => {
-    m.querySelector('[data-c]').onclick = close; m.querySelector('[data-r]').onclick = () => { close(); refresh(true); }; m.querySelector('[data-o]').onclick = () => { close(); signOut(); }; m.querySelector('[data-g]').onclick = () => { close(); guides(); }; wWire(m, () => { close(); redraw(); moreMenu(); }); if (m.querySelector('[data-tv]')) m.querySelector('[data-tv]').onclick = () => { close(); window.scrollTo(0, 0); trvPage(); };
+    m.querySelector('[data-c]').onclick = close; m.querySelector('[data-r]').onclick = () => { close(); refresh(true); }; m.querySelector('[data-o]').onclick = () => { close(); signOut(); }; m.querySelector('[data-g]').onclick = () => { close(); guides(); }; if (m.querySelector('[data-fs]')) m.querySelector('[data-fs]').onclick = () => { close(); fsBack(); }; wWire(m, () => { close(); redraw(); moreMenu(); }); if (m.querySelector('[data-tv]')) m.querySelector('[data-tv]').onclick = () => { close(); window.scrollTo(0, 0); trvPage(); };
     m.querySelectorAll('[data-z]').forEach(b => b.onclick = () => { close(); setZone(Number(b.dataset.z)); });
     m.querySelectorAll('[data-drop]').forEach(b => b.onclick = async () => { if (!(await ask('Remove it?', 'It was refused by the server and will not be sent.', 'Remove', 'Keep'))) return; await DB.del('outbox', b.dataset.drop); S.ob = S.ob.filter(x => x.pid !== b.dataset.drop); close(); pill(); redraw(); });
   });
@@ -298,6 +304,7 @@ function prow(p, right, sub) {
 }
 const dueR = p => '<b>' + (p[3] ? rs(p[3]) : '–') + '</b>' + (p[4] ? '<span class="xs ' + (p[4] > 90 ? 'att' : 'mut') + '">' + p[4] + ' days</span>' : '');
 function today() {
+  if (fsOn()) return fsPage();   // the first days: one thing at a time (first.js)
   const D = S.D, s = D && D.sales, u = S.sess.user;
   if (!s) { page('Today', u.name, zoneBar() + loading()); return wireZones(); }
   const t = D.today || todayIso(), L = P(), m = s.month || {};
@@ -485,7 +492,7 @@ function parties() {
   document.querySelectorAll('[data-f]').forEach(b => b.onclick = () => { S.pf = b.dataset.f; parties(); });
 }
 async function party(code, noFetch) {
-  const p = pty(code); if (!p) return go(S.tab); const u = S.sess.user, from = S.tab; S.cur = { k: 'party', c: code };
+  const p = pty(code); if (!p) return go(S.tab); fsDone('party'); const u = S.sess.user, from = S.tab; S.cur = { k: 'party', c: code };
   const draw = x => {
     const nd = ((S.D.sales || {}).nudge || {})[p[0]], ab = (id, i, l) => '<button type="button" class="ab" id="' + id + '">' + ico(i) + l + '</button>';
     const kp = (t, v, s, att) => '<div><small>' + t + '</small><b class="' + (att ? 'att' : '') + '">' + v + '</b>' + (s ? '<small>' + s + '</small>' : '') + '</div>';
@@ -521,6 +528,7 @@ function shrink(file) {   // phone photo -> 1280 px JPEG, base64 without the pre
     img.onerror = () => no(new Error('Could not read the photo.')); img.src = url; });
 }
 async function queue(kind, x, label) {
+  fsDone(kind);
   const it = { pid: x.pid, uid: S.sess.user.id, kind: kind, x: x, label: label, t: Date.now(), at: new Date().toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }), zone: x.z || (myZones().length > 1 ? curZone() : S.zone) || '' };   // the zone it was made in, also when it goes later
   if (kind === 'order') it.o = x;
   await DB.put('outbox', it.pid, it); S.ob.push(it); pill(); flush();
